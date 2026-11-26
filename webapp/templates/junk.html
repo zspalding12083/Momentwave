@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Junk / unresolved{% endblock %}
+{% block content %}
+<h1>Junk / unresolved ({{ rows|length }})</h1>
+<p class="muted">
+  Files the scan found that aren't photos or videos at all -- either a known non-media extension
+  (PDF, zip, .db, .ini, camera thumbnail caches, etc) or one it didn't recognize. Never touched on
+  disk; excluded from the library counts. {% if purged_count %}{{ purged_count }} more like these no
+  longer exist (already purged from Trash, or the source folder they were in was cleaned up
+  directly on disk).{% endif %}
+</p>
+
+{% if by_ext %}
+<div class="filter-bar" style="flex-wrap:wrap">
+  {% for e in by_ext %}
+  <span class="badge status-not_started">.{{ e.ext or '(none)' }} &middot; {{ e.c }}</span>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if not rows %}
+<p class="muted">Nothing here right now.</p>
+{% endif %}
+
+<div style="overflow-x:auto">
+<table>
+  <thead><tr><th>Ext</th><th>Reason</th><th>Original path</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.ext or '' }}</td>
+      <td class="muted">{{ r.reason or (r.media_type ~ ' extension') }}</td>
+      <td style="max-width:600px; word-break:break-all;">{{ r.original_path or '' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

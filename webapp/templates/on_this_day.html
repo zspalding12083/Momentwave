@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_on_this_day.html" import otd_groups, otd_script %}
+{% block title %}On this day &middot; {{ day.strftime("%b %-d") }}{% endblock %}
+{% block content %}
+<h1>On this day &mdash; {{ day.strftime("%A, %B %-d, %Y") }}</h1>
+
+<form class="filter-bar otd-nav" method="get" action="{{ url_for('on_this_day') }}">
+  <a href="{{ url_for('on_this_day', date=prev_day.isoformat()) }}"><button type="button" class="ghost">&larr; {{ prev_day.strftime("%b %-d") }}</button></a>
+  {% if day != today %}<a href="{{ url_for('on_this_day') }}"><button type="button" class="ghost">Today</button></a>{% endif %}
+  <a href="{{ url_for('on_this_day', date=next_day.isoformat()) }}"><button type="button" class="ghost">{{ next_day.strftime("%b %-d") }} &rarr;</button></a>
+  <label class="sr-only" for="otdDate">Go to date</label>
+  <input type="date" id="otdDate" name="date" value="{{ day.isoformat() }}" class="otd-date">
+  <button type="submit" class="primary">Go</button>
+</form>
+
+{% if groups %}
+<p class="muted">{{ total }} photo{{ 's' if total != 1 else '' }} &amp; video{{ 's' if total != 1 else '' }} from {{ day.strftime("%B %-d") }} in {{ groups|length }} earlier year{{ 's' if groups|length != 1 else '' }}.</p>
+{{ otd_groups(groups, day) }}
+{% else %}
+<div class="card muted">Nothing from {{ day.strftime("%B %-d") }} in years before {{ day.year }}. Try the previous or next day.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{{ otd_script() }}
+<script>
+// Picking a date jumps straight there; the Go button is a fallback.
+document.getElementById("otdDate").addEventListener("change", (e) => {
+  if (e.target.value) e.target.form.submit();
+});
+</script>
+{% endblock %}

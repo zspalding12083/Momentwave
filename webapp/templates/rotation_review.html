@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Sideways photos{% endblock %}
+{% block content %}
+<h1>Sideways photos</h1>
+<p class="muted">
+  {{ files|length }} photos where faces only look upright after a turn. Each one is shown
+  <strong>already turned</strong> the way the scan suggests. Tap the ones that look right now,
+  then <em>Rotate selected</em>. Use &#x21bb; on a tile to try a different turn.
+  <em>Leave the rest as is</em> hides everything still unselected on this page.
+</p>
+
+<div class="grid" id="grid">
+  {% for f in files %}
+  <div class="tile rot-tile" data-file-id="{{ f.id }}" data-turn="{{ f.turn }}" tabindex="0" role="button">
+    <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy">
+    <div class="check">&#10003;</div>
+    <button class="ghost rot-cycle" type="button" title="Try another turn">&#x21bb;</button>
+    <div class="meta">{{ f.id }} &middot; <span class="turn-label"></span></div>
+  </div>
+  {% endfor %}
+</div>
+{% if not files %}<p>Nothing left to review.</p>{% endif %}
+
+<div class="actionbar" id="selectBar">
+  <span class="muted" id="selCount">0 selected</span>
+  <button class="ghost" id="selectAllBtn">Select all</button>
+  <button class="primary" id="rotateSelBtn" disabled>Rotate selected</button>
+  <button class="ghost" id="dismissBtn">Leave the rest as is</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .rot-tile img { object-fit: contain; transition: transform .15s; }
+  .rot-tile .rot-cycle { position: absolute; top: 6px; left: 6px; padding: 2px 8px; font-size: 16px; }
+  .rot-tile.done { opacity: .35; pointer-events: none; }
+</style>
+<script>
+const TURNS = ["cw", "180", "ccw", "none"];
+const DEG = { cw: 90, "180": 180, ccw: -90, none: 0 };
+const LABEL = { cw: "turn right", "180": "upside down", ccw: "turn left", none: "no turn" };
+const grid = document.getElementById("grid");
+const rotateSelBtn = document.getElementById("rotateSelBtn");
+const selCount = document.getElementById("selCount");
+const selected = new Set();
+
+function showTurn(tile) {
+  const t = tile.dataset.turn;
+  tile.querySelector("img").style.transform = `rotate(${DEG[t]}deg)`;
+  tile.querySelector(".turn-label").textContent = LABEL[t];
+}
+grid.querySelectorAll(".rot-tile").forEach(showTurn);
+
+function refresh() {
+  selCount.textContent = `${selected.size} selected`;
+  rotateSelBtn.disabled = selected.size === 0;
+}
+
+grid.addEventListener("click", (e) => {
+  const tile = e.target.closest(".rot-tile");
+  if (!tile) return;
+  if (e.target.closest(".rot-cycle")) {
+    const t = tile.dataset.turn;
+    tile.dataset.turn = TURNS[(TURNS.indexOf(t) + 1) % TURNS.length];
+    showTurn(tile);
+    return;
+  }
+  const id = tile.dataset.fileId;
+  if (selected.has(id)) selected.delete(id); else selected.add(id);
+  tile.classList.toggle("selected", selected.has(id));
+  refresh();
+});
+
+document.getElementById("selectAllBtn").addEventListener("click", () => {
+  grid.querySelectorAll(".rot-tile:not(.done)").forEach((t) => {
+    selected.add(t.dataset.fileId);
+    t.classList.add("selected");
+  });
+  refresh();
+});
+
+rotateSelBtn.addEventListener("click", async () => {
+  const ids = Array.from(selected);
+  rotateSelBtn.disabled = true;
+  let n = 0;
+  for (const id of ids) {
+    const tile = grid.querySelector(`.rot-tile[data-file-id="${id}"]`);
+    const t = tile.dataset.turn;
+    const steps = t === "180" ? ["cw", "cw"] : t === "none" ? [] : [t];
+    try {
+      for (const direction of steps) await postJSON(`/files/${id}/rotate`, { direction });
+      if (!steps.length) await postJSON("/review/rotation/dismiss", { file_ids: [Number(id)] });
+      tile.classList.remove("selected");
+      tile.classList.add("done");
+      const img = tile.querySelector("img");
+      img.style.transform = "";
+      img.src = img.src.split("?")[0] + "?v=" + Date.now();
+    } catch (err) {
+      tile.querySelector(".turn-label").textContent = "failed";
+    }
+    selected.delete(id);
+    selCount.textContent = `Rotating... ${++n}/${ids.length}`;
+  }
+  refresh();
+});
+
+document.getElementById("dismissBtn").addEventListener("click", async () => {
+  const ids = Array.from(grid.querySelectorAll(".rot-tile:not(.done):not(.selected)")).map((t) => Number(t.dataset.fileId));
+  if (!ids.length) return;
+  if (!confirm(`Leave ${ids.length} photo(s) as they are and hide them from this page?`)) return;
+  await postJSON("/review/rotation/dismiss", { file_ids: ids });
+  ids.forEach((id) => grid.querySelector(`.rot-tile[data-file-id="${id}"]`).remove());
+});
+</script>
+{% endblock %}

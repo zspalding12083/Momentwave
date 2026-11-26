@@ -1,0 +1,390 @@
+{% extends "base.html" %}
+{% block title %}{{ event.label }}{% endblock %}
+{% block content %}
+{% set back_url = url_for('browse_scan_events', family=(event.family_root or 'unsorted')) if event.is_scan_batch else url_for('browse_events', media_type=event.media_type) %}
+<div class="filter-bar">
+  <a href="{{ back_url }}"><button class="ghost">&larr; All events</button></a>
+  {% if prev_event %}<a href="{{ url_for('browse_event_detail', event_id=prev_event.id) }}"><button class="ghost" title="{{ prev_event.label }}">&larr; Prev</button></a>{% endif %}
+  {% if next_event %}<a href="{{ url_for('browse_event_detail', event_id=next_event.id) }}"><button class="ghost" title="{{ next_event.label }}">Next &rarr;</button></a>{% endif %}
+  <button class="ghost" id="selectModeBtn" style="margin-left:auto">Select</button>
+</div>
+
+<h1 id="eventLabel">{{ event.label }}</h1>
+<p class="muted" id="eventDates">
+  {% if event.is_scan_batch %}
+  {{ files | length }} files &middot; scanned {{ event.start_datetime[:10] if event.start_datetime else 'date unknown' }}{% if event.end_datetime and event.end_datetime[:10] != event.start_datetime[:10] %}&ndash;{{ event.end_datetime[:10] }}{% endif %} (not the photos' actual date)
+  {% else %}
+  {{ files | length }} files &middot; {{ event.start_datetime }} &ndash; {{ event.end_datetime }}
+  {% endif %}
+  &middot; <a href="#" id="renameBtn">Rename album</a>
+  &middot; <a href="#" id="setDateBtn">Set date for all photos</a>
+</p>
+
+
+{% if not files %}
+<p class="muted">Every file in this event has been deleted. <a href="{{ back_url }}">Back to all events</a>{% if next_event %} or <a href="{{ url_for('browse_event_detail', event_id=next_event.id) }}">go to the next one</a>{% endif %}.</p>
+{% endif %}
+
+<div class="grid" id="grid">
+  {% macro tile(f) %}
+  <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
+    <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy" alt="Photo from {{ event.label }}{% if f.capture_datetime %}, {{ f.capture_datetime[:10] }} {{ f.capture_datetime[11:16] }}{% endif %}">
+    <div class="check select-check" hidden>&#10003;</div>
+    <div class="meta">{{ f.capture_datetime[11:16] if f.capture_datetime else '' }}</div>
+  </div>
+  {% endmacro %}
+  {% if sections %}
+    {% for name, members in sections %}
+  <h2 class="grid-section">{{ name }} <span class="muted">&middot; {{ members | length }}</span></h2>
+      {% for f in members %}{{ tile(f) }}{% endfor %}
+    {% endfor %}
+  {% else %}
+    {% for f in files %}{{ tile(f) }}{% endfor %}
+  {% endif %}
+</div>
+
+<div class="actionbar" id="selectBar" hidden>
+  <button class="ghost" id="cancelSelectBtn">Cancel</button>
+  <button class="ghost" id="selectAllBtn">Select all</button>
+  <button class="primary" id="moveSelBtn" disabled>Move to album</button>
+  <button class="ghost" id="dateSelBtn" disabled>Set date</button>
+  {% if event.media_type == 'photo' %}<button class="ghost" id="locationSelBtn" disabled>Set location</button>{% endif %}
+  <button class="danger" id="deleteSelBtn" disabled>Delete selected</button>
+</div>
+
+<button class="primary fab" id="selectFab">Select</button>
+
+{% if event.media_type == 'photo' %}
+<div class="location-dialog" id="locationPanel" hidden>
+  <div class="location-card">
+    <h3 id="locationTitle">Set location</h3>
+    <select id="locationSaved" hidden><option value="">Saved places&hellip;</option></select>
+    <form id="locationForm" class="location-search">
+      <input type="text" id="locationAddress" placeholder="Street address, town, state" autocomplete="off">
+      <button class="primary" type="submit">Find</button>
+    </form>
+    <div id="locationResult" hidden>
+      <select id="locationMatch"></select>
+      <iframe id="locationMap" title="Found location" referrerpolicy="no-referrer"></iframe>
+      <p class="muted" id="locationCounts"></p>
+      <label class="muted" id="locationOverwriteRow" hidden>
+        <input type="checkbox" id="locationOverwrite"> Also replace existing locations
+      </label>
+    </div>
+    <p class="muted" id="locationStatus"></p>
+    <div class="location-actions">
+      <button class="ghost" type="button" id="locationCancel">Cancel</button>
+      <button class="primary" id="locationSave" hidden>Save to photos</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const eventId = {{ event.id }};
+const eventLabelEl = document.getElementById("eventLabel");
+document.getElementById("renameBtn").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const current = eventLabelEl.textContent;
+  const proposed = prompt("Rename album:", current);
+  if (!proposed || proposed.trim() === "" || proposed === current) return;
+  const data = await postJSON(`/events/${eventId}/rename`, { label: proposed });
+  if (data.ok) {
+    eventLabelEl.textContent = data.label;
+    document.title = data.label;
+  } else {
+    alert(data.error || "Could not rename album.");
+  }
+});
+
+document.getElementById("setDateBtn").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const proposed = prompt("Set the date for every photo in this album (YYYY-MM-DD):", "");
+  if (!proposed) return;
+  const data = await postJSON(`/events/${eventId}/set_date`, { date: proposed });
+  if (data.ok) {
+    alert(data.detail);
+    window.location.reload();
+  } else {
+    alert(data.error || "Could not set date.");
+  }
+});
+
+const fileIds = {{ files | map(attribute='id') | list | tojson }};
+const fileNames = {{ files | map(attribute='renamed_filename') | list | tojson }};
+const mediaType = {{ event.media_type | tojson }};
+const grid = document.getElementById("grid");
+const selectModeBtn = document.getElementById("selectModeBtn");
+const selectFab = document.getElementById("selectFab");
+const selectBar = document.getElementById("selectBar");
+const deleteSelBtn = document.getElementById("deleteSelBtn");
+const moveSelBtn = document.getElementById("moveSelBtn");
+const dateSelBtn = document.getElementById("dateSelBtn");
+
+let selectMode = false;
+const selected = new Set();
+let anchorIndex = null;
+
+function setSelectMode(on) {
+  selectMode = on;
+  selectBar.hidden = !on;
+  selectFab.hidden = on;
+  selectModeBtn.textContent = on ? "Done" : "Select";
+  grid.querySelectorAll(".select-check").forEach((el) => (el.hidden = !on));
+  if (!on) {
+    selected.clear();
+    anchorIndex = null;
+    grid.querySelectorAll(".tile.selected").forEach((t) => t.classList.remove("selected"));
+    deleteSelBtn.disabled = true;
+    moveSelBtn.disabled = true;
+    dateSelBtn.disabled = true;
+    if (locationSelBtn) locationSelBtn.disabled = true;
+  }
+}
+
+selectModeBtn.addEventListener("click", () => setSelectMode(!selectMode));
+selectFab.addEventListener("click", () => setSelectMode(!selectMode));
+document.getElementById("cancelSelectBtn").addEventListener("click", () => setSelectMode(false));
+document.getElementById("selectAllBtn").addEventListener("click", () => {
+  grid.querySelectorAll(".tile").forEach((t) => {
+    selected.add(t.dataset.fileId);
+    t.classList.add("selected");
+  });
+  deleteSelBtn.disabled = selected.size === 0;
+  moveSelBtn.disabled = selected.size === 0;
+  dateSelBtn.disabled = selected.size === 0;
+  if (locationSelBtn) locationSelBtn.disabled = selected.size === 0;
+});
+
+function removeFromGrid(id) {
+  const idx = fileIds.indexOf(id);
+  if (idx !== -1) {
+    fileIds.splice(idx, 1);
+    fileNames.splice(idx, 1);
+  }
+  const tile = grid.querySelector(`.tile[data-file-id="${id}"]`);
+  if (tile) tile.remove();
+  selected.delete(String(id));
+}
+
+grid.addEventListener("click", (e) => {
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  const id = tile.dataset.fileId;
+
+  if (selectMode) {
+    const tiles = Array.from(grid.querySelectorAll(".tile"));
+    const index = tiles.indexOf(tile);
+
+    if (e.shiftKey && anchorIndex !== null) {
+      const [start, end] = index < anchorIndex ? [index, anchorIndex] : [anchorIndex, index];
+      for (let i = start; i <= end; i++) {
+        selected.add(tiles[i].dataset.fileId);
+        tiles[i].classList.add("selected");
+      }
+    } else {
+      if (selected.has(id)) {
+        selected.delete(id);
+        tile.classList.remove("selected");
+      } else {
+        selected.add(id);
+        tile.classList.add("selected");
+      }
+      anchorIndex = index;
+    }
+    deleteSelBtn.disabled = selected.size === 0;
+    moveSelBtn.disabled = selected.size === 0;
+    dateSelBtn.disabled = selected.size === 0;
+    if (locationSelBtn) locationSelBtn.disabled = selected.size === 0;
+    return;
+  }
+
+  if (!window.Lightbox) return;
+  const index = fileIds.indexOf(Number(id));
+  Lightbox.open(fileIds, index, mediaType, {
+    names: fileNames,
+    coverEventId: eventId,
+    onDelete: (deletedId) => removeFromGrid(deletedId),
+    onRotate: (rotatedId) => {
+      const rotatedTile = grid.querySelector(`.tile[data-file-id="${rotatedId}"] img`);
+      if (rotatedTile) rotatedTile.src = `/thumbnail/${rotatedId}?t=${Date.now()}`;
+    },
+  });
+});
+
+// /photo/<id> links land here as ?open=<id>: open the viewer on that file.
+// Waits for DOMContentLoaded because app.js (which defines Lightbox) loads
+// after this page's own script.
+document.addEventListener("DOMContentLoaded", () => {
+  const openId = new URLSearchParams(location.search).get("open");
+  const openTile = openId && grid.querySelector(`.tile[data-file-id="${CSS.escape(openId)}"]`);
+  if (openTile) {
+    openTile.scrollIntoView({ block: "center" });
+    openTile.click();
+  }
+});
+
+deleteSelBtn.addEventListener("click", async () => {
+  const ids = Array.from(selected).map(Number);
+  if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} selected file(s)? They'll go to Trash and can be restored.`)) return;
+  await postJSON("/files/bulk_delete", { file_ids: ids, detail: "browse: {{ event.label }}" });
+  ids.forEach(removeFromGrid);
+  setSelectMode(false);
+});
+
+// Set location for the selected photos: look up an address, confirm the
+// spot on a map, then write it into each photo's GPS EXIF.
+const locationSelBtn = document.getElementById("locationSelBtn");
+if (locationSelBtn) {
+  const panel = document.getElementById("locationPanel");
+  const titleEl = document.getElementById("locationTitle");
+  const addressEl = document.getElementById("locationAddress");
+  const resultEl = document.getElementById("locationResult");
+  const matchEl = document.getElementById("locationMatch");
+  const mapEl = document.getElementById("locationMap");
+  const countsEl = document.getElementById("locationCounts");
+  const overwriteRow = document.getElementById("locationOverwriteRow");
+  const overwriteEl = document.getElementById("locationOverwrite");
+  const saveBtn = document.getElementById("locationSave");
+  const statusEl = document.getElementById("locationStatus");
+  let matches = [];
+  let counts = { total: 0, missing: 0 };
+  let ids = [];
+
+  function showMatch() {
+    const m = matches[matchEl.selectedIndex];
+    const d = 0.004, dLon = d / Math.max(Math.cos((m.lat * Math.PI) / 180), 0.1);
+    const bbox = [m.lon - dLon, m.lat - d, m.lon + dLon, m.lat + d].map((v) => v.toFixed(5)).join(",");
+    mapEl.src = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${m.lat.toFixed(6)},${m.lon.toFixed(6)}`;
+    statusEl.textContent = m.display_name;
+  }
+
+  function updateCounts() {
+    const has = counts.total - counts.missing;
+    const n = overwriteEl.checked ? counts.total : counts.missing;
+    countsEl.textContent = has
+      ? `${has} of ${counts.total} already have a location` + (overwriteEl.checked ? " and will be replaced." : " and will be left alone.")
+      : `None of the ${counts.total} have a location yet.`;
+    overwriteRow.hidden = !has;
+    saveBtn.textContent = `Save to ${n} photo${n === 1 ? "" : "s"}`;
+    saveBtn.disabled = n === 0;
+  }
+
+  function closePanel() {
+    panel.hidden = true;
+    resultEl.hidden = true;
+    saveBtn.hidden = true;
+    statusEl.textContent = "";
+    mapEl.removeAttribute("src");
+  }
+
+  locationSelBtn.addEventListener("click", () => {
+    ids = Array.from(selected).map(Number);
+    if (!ids.length) return;
+    titleEl.textContent = `Set location for ${ids.length} photo${ids.length === 1 ? "" : "s"}`;
+    overwriteEl.checked = false;
+    closePanel();
+    panel.hidden = false;
+    addressEl.focus();
+  });
+  document.getElementById("locationCancel").addEventListener("click", closePanel);
+  panel.addEventListener("click", (e) => {
+    if (e.target === panel) closePanel();
+  });
+  // Saved places (webapp/saved_places.json): picking one fills the box with
+  // its name and looks it up -- the server answers those from the saved
+  // coordinates without an address search.
+  const savedEl = document.getElementById("locationSaved");
+  fetch("/api/saved_places").then((r) => r.json()).then((places) => {
+    places.forEach((p) => savedEl.add(new Option(p.name, p.name)));
+    savedEl.hidden = !places.length;
+  }).catch(() => {});
+  savedEl.addEventListener("change", () => {
+    if (!savedEl.value) return;
+    addressEl.value = savedEl.value;
+    savedEl.selectedIndex = 0;
+    document.getElementById("locationForm").requestSubmit();
+  });
+
+  document.getElementById("locationForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const address = addressEl.value.trim();
+    if (!address) return;
+    resultEl.hidden = true;
+    saveBtn.hidden = true;
+    statusEl.textContent = "Looking up address\u2026";
+    const data = await postJSON("/files/geocode", { address, file_ids: ids });
+    if (!data.ok) {
+      statusEl.textContent = data.error || "Lookup failed.";
+      return;
+    }
+    matches = data.matches;
+    counts = { total: data.total, missing: data.missing };
+    matchEl.innerHTML = "";
+    matches.forEach((m) => matchEl.add(new Option(m.display_name)));
+    matchEl.hidden = matches.length < 2;
+    showMatch();
+    updateCounts();
+    resultEl.hidden = false;
+    saveBtn.hidden = false;
+  });
+  matchEl.addEventListener("change", showMatch);
+  overwriteEl.addEventListener("change", updateCounts);
+  saveBtn.addEventListener("click", async () => {
+    const m = matches[matchEl.selectedIndex];
+    saveBtn.disabled = true;
+    statusEl.textContent = "Writing location into photos\u2026 (lots of photos can take a minute)";
+    const data = await postJSON("/files/set_location", {
+      file_ids: ids, lat: m.lat, lon: m.lon, overwrite: overwriteEl.checked, place: addressEl.value.trim(),
+    });
+    if (data.ok) {
+      alert(data.detail);
+      closePanel();
+      setSelectMode(false);
+    } else {
+      statusEl.textContent = data.error || "Could not save location.";
+      saveBtn.disabled = false;
+    }
+  });
+}
+
+// Same day-shift as "Set date for all photos", but only for the selection.
+dateSelBtn.addEventListener("click", async () => {
+  const ids = Array.from(selected).map(Number);
+  if (!ids.length) return;
+  const proposed = prompt(`Set the date for ${ids.length} selected photo${ids.length === 1 ? "" : "s"} (YYYY-MM-DD):`, "");
+  if (!proposed) return;
+  let data;
+  try {
+    data = await postJSON("/files/set_date", { file_ids: ids, date: proposed.trim() });
+  } catch (e) {
+    data = { ok: false, error: "enter a valid date (YYYY-MM-DD)" };
+  }
+  if (data.ok) {
+    alert(data.detail);
+    window.location.reload();
+  } else {
+    alert(data.error || "Could not set date.");
+  }
+});
+
+moveSelBtn.addEventListener("click", async () => {
+  const ids = Array.from(selected).map(Number);
+  if (!ids.length || !window.MoveDialog) return;
+  const result = await MoveDialog.open(mediaType, ids);
+  if (!result) return;
+  const body = { file_ids: ids };
+  if (result.eventId) body.event_id = result.eventId;
+  else if (result.newLabel) body.new_event_label = result.newLabel;
+  else return;
+  const data = await postJSON("/files/move_to_event", body);
+  if (data.ok) {
+    ids.forEach(removeFromGrid);
+    setSelectMode(false);
+  }
+});
+</script>
+{% endblock %}

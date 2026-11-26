@@ -1,0 +1,413 @@
+:root {
+  color-scheme: light dark;
+  --bg: #111214;
+  --panel: #1c1e22;
+  --border: #2e3136;
+  --text: #e8e9eb;
+  --muted: #9aa0a8;
+  --accent: #4f8cff;
+  /* Darker than --accent specifically for white text on a solid background
+     (buttons, badges) -- WCAG 2.1 AA needs 4.5:1 for normal-size text, and
+     white-on-#4f8cff only reaches ~3.2:1. Kept separate from --accent
+     because --accent is *also* used as a text/border color directly on the
+     dark page background, where the original lighter shade is what passes
+     (darkening it there would fail the opposite way). */
+  --accent-strong: #4072d1;
+  --danger: #d24246; /* darkened from #e5484d: white text on the old value was ~3.9:1, below the 4.5:1 AA minimum */
+  --ok: #34c77b;
+}
+
+* { box-sizing: border-box; }
+
+/* Several elements (.actionbar, .check, .lb-btn, ...) set their own
+   `display` in a class rule, which -- being equal specificity to the
+   browser's built-in `[hidden] { display: none }` -- wins the cascade tie
+   and defeats `hidden`/`el.hidden = true`. Force it back. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding-bottom: 90px;
+}
+
+.topnav {
+  display: flex;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  overflow-x: auto;
+}
+.topnav a {
+  color: var(--text);
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.topnav a:hover, .topnav a:active { background: var(--border); }
+
+main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+
+h1 { font-size: 20px; margin: 0 0 16px; }
+h2 { font-size: 17px; margin: 20px 0 10px; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+.stat .num { font-size: 24px; font-weight: 600; }
+.stat .label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+.stage-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.stage-row:last-child { border-bottom: none; }
+.stage-row-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 14px; text-transform: capitalize; }
+.stage-row-bottom { font-size: 12px; margin-top: 4px; }
+.progress-track { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.4s ease; }
+.progress-fill.status-completed { background: var(--ok); }
+.progress-fill.status-failed { background: var(--danger); }
+.progress-fill.status-not_started { background: var(--border); }
+.badge.status-completed { background: var(--ok); color: #06281a; }
+.badge.status-in_progress { background: var(--accent-strong); color: #fff; }
+.badge.status-failed { background: var(--danger); color: #fff; }
+.badge.status-not_started { background: var(--border); color: var(--muted); }
+
+tr.year-row td { padding-top: 16px; font-size: 15px; color: var(--accent); border-bottom: none; }
+tr.year-row:first-child td { padding-top: 8px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 500; }
+
+/* Without this, plain <a> tags (e.g. #renameBtn) fall back to the browser's
+   default link blue (#0000EE), which is only ~2:1 against --bg -- nowhere
+   near the 4.5:1 AA minimum. */
+a { color: var(--accent); }
+a:visited { color: var(--accent); }
+
+a.rowlink { color: var(--text); text-decoration: none; display: block; }
+a.rowlink:hover { color: var(--accent); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+/* Location section heading inside an album grid (spans the whole row). */
+.grid-section { grid-column: 1 / -1; margin: 14px 0 0; font-size: 17px; }
+.grid-section:first-child { margin-top: 0; }
+.tile {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: var(--panel);
+  aspect-ratio: 1;
+  user-select: none; /* shift-click for range-select shouldn't highlight text */
+}
+.tile.selected { border-color: var(--accent); }
+.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cluster-thumb-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  width: 100%; height: 100%;
+  gap: 1px;
+  background: var(--border);
+}
+.cluster-thumb-cell { position: relative; width: 100%; height: 100%; background: #000; overflow: hidden; }
+/* contain, not cover -- a tight face crop forced to fill a small square
+   cell via cover crops off chin/forehead/hair, exactly the context needed
+   to actually recognize someone. Letterboxing loses less than cropping. */
+.tile .cluster-thumb-cell img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sample-view-btn {
+  width: 18px; height: 18px; top: 2px; left: 2px; right: auto;
+  font-size: 10px; background: rgba(0,0,0,0.55); border: 1.5px solid #fff;
+}
+.cluster-thumb-year {
+  position: absolute; bottom: 2px; right: 3px;
+  font-size: 10px; line-height: 1.4; color: #fff;
+  background: rgba(0,0,0,0.65); border-radius: 3px; padding: 0 3px;
+  pointer-events: none;
+}
+.tile .check {
+  position: absolute; top: 6px; right: 6px;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.55);
+  border: 2px solid #fff;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 14px;
+}
+.tile.selected .check { background: var(--accent-strong); }
+.tile .meta {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: linear-gradient(transparent, rgba(0,0,0,0.75));
+  color: #fff; font-size: 11px; padding: 12px 6px 4px;
+}
+
+.year-header { margin: 20px 0 10px; }
+.event-tile {
+  display: block; border-radius: 10px; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--border);
+}
+.event-tile .thumb { aspect-ratio: 1; background: var(--border); overflow: hidden; }
+.event-tile .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.event-tile .info { padding: 8px 10px; }
+.event-tile .info strong {
+  display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.event-tile .info .muted { font-size: 11px; margin-top: 2px; }
+
+/* Visually hidden but still announced by screen readers -- for form labels
+   whose visible equivalent is a placeholder (which WCAG 1.3.1/4.1.2 don't
+   accept as a substitute for a real <label>). */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+.filter-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+.filter-bar select, .filter-bar input { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+
+.actionbar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: var(--panel); border-top: 1px solid var(--border);
+  padding: 12px 16px; display: flex; gap: 10px; justify-content: center;
+  z-index: 20;
+}
+
+.fab {
+  position: fixed; bottom: 20px; right: 20px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.35);
+  z-index: 15;
+}
+button {
+  border: none; border-radius: 10px; padding: 12px 18px;
+  font-size: 15px; font-weight: 600; cursor: pointer;
+}
+button.primary { background: var(--accent-strong); color: #fff; }
+button.danger { background: var(--danger); color: #fff; }
+button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+button:disabled { opacity: 0.4; }
+
+.muted { color: var(--muted); font-size: 13px; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--border); font-size: 12px; }
+
+video, img.full { max-width: 100%; border-radius: 10px; }
+
+/* ------------------------------------------------------------ lightbox */
+#lightbox {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,0.92);
+  display: flex; align-items: center; justify-content: center;
+}
+#lightbox[hidden] { display: none; }
+/* The photo gets whatever height is left between the top bar (filename)
+   and the bottom button bar, so the buttons never sit on top of it.
+   --lb-top/--lb-bottom are that reserved space; dvh (not vh) so iPad
+   Safari's own toolbar isn't counted as usable screen. */
+#lightbox { --lb-top: 64px; --lb-bottom: 90px; }
+.lb-content {
+  max-width: 94vw; display: flex; align-items: center; justify-content: center;
+  margin-top: calc(var(--lb-top) - var(--lb-bottom));
+}
+.lb-content img, .lb-content video {
+  max-width: 94vw; object-fit: contain; border-radius: 8px;
+  max-height: calc(100vh - var(--lb-top) - var(--lb-bottom));
+  max-height: calc(100dvh - var(--lb-top) - var(--lb-bottom));
+}
+/* Narrow screens: the button bar wraps onto two rows. */
+@media (max-width: 600px) { #lightbox { --lb-bottom: 140px; } }
+/* Show the photo's raw stored pixels, not the browser's EXIF-orientation
+   auto-correction -- otherwise a sideways/upside-down file can look fine
+   here while still needing an actual rotate. */
+.lb-content img { image-orientation: none; }
+.lb-btn {
+  position: absolute; background: rgba(255,255,255,0.1); color: #fff;
+  border: none; border-radius: 50%; width: 46px; height: 46px; font-size: 18px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.lb-btn:hover, .lb-btn:active { background: rgba(255,255,255,0.25); }
+.lb-topbar {
+  position: absolute; top: 0; left: 0; right: 0;
+  padding: 16px 70px 16px 16px;
+  background: linear-gradient(rgba(0,0,0,0.6), transparent);
+  color: #eee; font-size: 13px; text-align: center;
+}
+.lb-topbar .lb-filename, .lb-topbar .lb-faces {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lb-topbar .lb-faces { font-size: 12px; color: #ccc; margin-top: 3px; }
+.lb-close { top: 16px; right: 16px; }
+.lb-prev { left: 12px; top: 50%; transform: translateY(-50%); }
+.lb-next { right: 12px; top: 50%; transform: translateY(-50%); }
+.lb-bar {
+  position: absolute; bottom: 20px; left: 0; right: 0;
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  flex-wrap: wrap;
+}
+.lb-bar .lb-counter { color: #cfd2d6; }
+/* Zoom: the bar's -/100%/+ group. A zoomed photo overflows its box under the
+   top bar and buttons (they stay on top); touch-action stops the browser's
+   own page pinch/scroll from fighting the viewer's. */
+.lb-zoom { display: inline-flex; align-items: center; gap: 2px; }
+.lb-zoom[hidden], .lb-zoom button[hidden] { display: none; }
+.lb-zoom-label { min-width: 58px; font-variant-numeric: tabular-nums; }
+.lb-content img { transform-origin: center center; touch-action: none; user-select: none; -webkit-user-select: none; }
+#lightbox.zoomed .lb-prev, #lightbox.zoomed .lb-next { opacity: 0.35; }
+#lightbox.zoomed .lb-bar { bottom: 0; padding: 12px 0 20px; background: linear-gradient(transparent, rgba(0,0,0,0.75) 35%); }
+.lb-topbar, .lb-bar, .lb-btn { z-index: 2; }
+
+/* Location map, bottom-right above the button bar; only shown for files
+   with EXIF GPS. */
+.lb-map {
+  position: absolute; right: 16px; bottom: 76px; z-index: 102;
+  width: 220px; border-radius: 8px; overflow: hidden;
+  background: #222; box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+}
+.lb-map[hidden] { display: none; }
+.lb-map iframe { display: block; width: 100%; height: 160px; border: 0; }
+.lb-map a {
+  display: block; padding: 4px 8px; font-size: 12px; text-align: center;
+  color: #cfd2d6; text-decoration: none;
+}
+@media (max-width: 600px) {
+  .lb-map { width: 150px; bottom: 120px; right: 10px; }
+  .lb-map iframe { height: 110px; }
+}
+
+/* ---------------------------------------------------- face-tag overlay */
+#lbFacesOverlay {
+  position: fixed; pointer-events: none; z-index: 101;
+}
+#lbFacesOverlay.drawing { pointer-events: auto; cursor: crosshair; }
+.lb-face-box {
+  position: absolute; box-sizing: border-box;
+  border: 2px solid var(--accent); border-radius: 4px;
+  pointer-events: auto; cursor: pointer;
+}
+.lb-face-box.unnamed { border-style: dashed; border-color: #fff; }
+.lb-face-box .lb-face-label {
+  position: absolute; bottom: 100%; left: -2px;
+  background: var(--accent-strong); color: #fff; font-size: 11px;
+  padding: 1px 5px; border-radius: 4px 4px 4px 0; white-space: nowrap;
+}
+.lb-face-box.unnamed .lb-face-label { background: rgba(0,0,0,0.7); }
+.lb-face-draw-rect {
+  position: absolute; border: 2px dashed #fff; background: rgba(255,255,255,0.15);
+  pointer-events: none;
+}
+
+#faceNamePopup {
+  position: fixed; z-index: 120;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px; display: flex; gap: 8px; align-items: center;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+#faceNamePopup input {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; min-width: 180px;
+}
+
+/* ------------------------------------------------------- move dialog */
+#moveDialog {
+  position: fixed; inset: 0; z-index: 110;
+  background: rgba(0,0,0,0.6);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+}
+#moveDialog[hidden] { display: none; }
+.move-dialog-card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px; width: 100%; max-width: 480px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.move-dialog-card h3 { margin: 0 0 4px; }
+.move-dialog-card select, .move-dialog-card input {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px; font-size: 15px; width: 100%;
+}
+.move-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.move-dialog-list {
+  max-height: min(50vh, 360px); overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+}
+.move-dialog-section {
+  position: sticky; top: 0; background: var(--panel);
+  font-size: 12px; color: var(--muted); padding: 6px 10px; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.move-dialog-row {
+  display: flex; justify-content: space-between; gap: 10px; align-items: baseline;
+  padding: 10px; cursor: pointer; border-bottom: 1px solid var(--border);
+}
+.move-dialog-row:last-child { border-bottom: none; }
+.move-dialog-row .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.move-dialog-row:hover { background: var(--panel); }
+.move-dialog-row.active { background: var(--accent-strong); color: #fff; }
+.move-dialog-row.active .count { color: #fff; }
+.move-dialog-empty { padding: 12px 10px; color: var(--muted); }
+
+/* ---------------------------------------- set-location dialog (album page) */
+.location-dialog {
+  position: fixed; inset: 0; z-index: 110; background: rgba(0,0,0,0.6);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.location-dialog[hidden] { display: none; }
+.location-card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px; width: 100%; max-width: 520px; max-height: 100%; overflow-y: auto;
+}
+.location-card h3 { margin-top: 0; }
+.location-search { display: flex; gap: 8px; }
+.location-search input { flex: 1 1 auto; min-width: 0; }
+.location-card input[type=text], .location-card select {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 16px; /* 16px stops iOS zoom-on-focus */
+}
+#locationResult { margin-top: 10px; }
+#locationMatch { width: 100%; margin-bottom: 8px; }
+#locationSaved { width: 100%; margin-bottom: 8px; }
+#locationMap { display: block; width: 100%; height: 220px; border: 0; border-radius: 8px; }
+.location-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* On this day (dashboard banner + /on-this-day page) */
+.otd-banner-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.otd-banner-top h2 { margin: 0 0 6px; }
+.otd-banner-top a { font-size: 14px; white-space: nowrap; }
+.otd-banner .otd-year-header { font-size: 15px; margin: 12px 0 6px; }
+.otd-year-header { margin: 20px 0 6px; }
+.otd-year-header .muted { font-size: 13px; font-weight: normal; }
+.otd-albums { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.otd-album {
+  font-size: 12px; text-decoration: none; padding: 3px 9px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--panel);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.otd-album:hover { border-color: var(--accent); }
+.tile.otd-more {
+  display: flex; align-items: center; justify-content: center;
+  color: var(--accent); text-decoration: none; font-size: 15px; border: 1px solid var(--border);
+}
+.otd-nav { flex-wrap: wrap; }
+.otd-date { padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+/* Dashboard banner: one swipeable row per year instead of a wrapping grid. */
+.otd-banner .otd-grid {
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 110px;
+  overflow-x: auto; padding-bottom: 4px;
+}

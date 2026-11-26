@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Historical scans{% endblock %}
+{% block content %}
+<h1>Historical scans</h1>
+<div class="filter-bar">
+  <a href="{{ url_for('browse_events') }}"><button class="ghost">&larr; Browse</button></a>
+  {% if families | length > 1 %}
+  <a href="{{ url_for('browse_scan_events') }}"><button class="{{ 'primary' if not family else 'ghost' }}">All</button></a>
+  {% for fam in families %}
+  {% set key = fam or 'unsorted' %}
+  <a href="{{ url_for('browse_scan_events', family=key) }}"><button class="{{ 'primary' if family == key else 'ghost' }}">{{ key | title }}</button></a>
+  {% endfor %}
+  {% endif %}
+</div>
+<p class="muted">
+  Digitized old prints, grouped by the folder they were scanned into rather than by date -- the
+  scan date isn't when the photo was actually taken, so it can't be sorted onto the real timeline.
+  Faces and Search both work on these the same as any other photo.
+</p>
+
+{% if not family_groups %}
+<p class="muted">None yet.</p>
+{% endif %}
+
+{% for fam, events in family_groups %}
+{% if not family %}<h2>{{ (fam or 'unsorted') | title }} <span class="muted">&middot; {{ events | length }} album{{ 's' if events | length != 1 else '' }}</span></h2>{% endif %}
+<div class="grid">
+  {% for e in events %}
+  <a class="rowlink event-tile" href="{{ url_for('browse_event_detail', event_id=e.id) }}">
+    <div class="thumb">
+      {% if e.sample_file_id %}<img src="{{ url_for('thumbnail', file_id=e.sample_file_id) }}" loading="lazy" alt="">{% endif %}
+    </div>
+    <div class="info">
+      <strong title="{{ e.label }}">{{ e.label }}</strong>
+      <div class="muted">{{ e.live_count }} file{{ 's' if e.live_count != 1 else '' }}</div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

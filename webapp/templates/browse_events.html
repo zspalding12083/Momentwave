@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Browse{% endblock %}
+{% block content %}
+<h1>Browse events</h1>
+<div class="filter-bar">
+  <a href="{{ url_for('browse_events', media_type='photo') }}"><button class="{{ 'primary' if media_type=='photo' and view!='holidays' else 'ghost' }}">Photos</button></a>
+  <a href="{{ url_for('browse_events', media_type='video') }}"><button class="{{ 'primary' if media_type=='video' and view!='holidays' else 'ghost' }}">Videos</button></a>
+  <a href="{{ url_for('browse_events', media_type=media_type, view='holidays') }}"><button class="{{ 'primary' if view=='holidays' else 'ghost' }}">Holidays</button></a>
+  {% if media_type == 'video' %}
+  <a href="{{ url_for('browse_short_videos') }}"><button class="ghost">Short clips (&lt;2s)</button></a>
+  <a href="{{ url_for('browse_vertical_videos') }}"><button class="ghost">Vertical (TikTok-style)</button></a>
+  {% endif %}
+  <a href="{{ url_for('browse_scan_events') }}"><button class="ghost">Historical scans</button></a>
+</div>
+<div class="filter-bar">
+  <label class="sr-only" for="eventFilter">Filter events by name or place</label>
+  <input type="search" id="eventFilter" placeholder="Filter by name or place&hellip;" style="flex:1;min-width:200px;">
+</div>
+
+<div id="eventSections">
+  {% for year, group in year_groups %}
+  <div class="year-section" data-year="{{ year }}">
+    <h2 class="year-header">{{ year }}</h2>
+    <div class="grid">
+      {% for e in group %}
+      <a class="rowlink event-tile" href="{{ url_for('browse_event_detail', event_id=e.id) }}"
+         data-search="{{ (e.label ~ ' ' ~ (e.place_name or '')) | lower }}">
+        <div class="thumb">
+          {% if e.sample_file_id %}<img src="{{ url_for('thumbnail', file_id=e.sample_file_id) }}" loading="lazy" alt="">{% endif %}
+        </div>
+        <div class="info">
+          <strong title="{{ e.label }}">{{ e.label }}</strong>
+          <div class="muted">
+            {{ e.start_datetime[:10] if e.start_datetime else '' }}{% if e.end_datetime and e.end_datetime[:10] != e.start_datetime[:10] %} &ndash; {{ e.end_datetime[:10] }}{% endif %}
+          </div>
+          <div class="muted">{{ e.live_count }} file{{ 's' if e.live_count != 1 else '' }}{% if e.place_name %} &middot; {{ e.place_name }}{% endif %}</div>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const filterInput = document.getElementById("eventFilter");
+filterInput.addEventListener("input", () => {
+  const q = filterInput.value.trim().toLowerCase();
+  document.querySelectorAll(".year-section").forEach((section) => {
+    let anyVisible = false;
+    section.querySelectorAll(".event-tile").forEach((tile) => {
+      const match = !q || tile.dataset.search.includes(q);
+      tile.hidden = !match;
+      if (match) anyVisible = true;
+    });
+    section.hidden = !anyVisible;
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,27 @@
+# Never commit a library, photos or personal settings
+settings.env
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.csv
+*.bak*
+saved_places.json
+place_names_cache.json
+.web_secret_key
+_share_cache/
+_thumbs/
+_face_thumbs/
+_trash/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.mov
+*.mp4
+!webapp/static/*.png
+!docs/screenshots/*.jpg
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

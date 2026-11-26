@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Shared links{% endblock %}
+{% block content %}
+<h1>Shared links</h1>
+<p class="muted">These open without logging in, for anyone on the home network who has the link. Turning one off stops it for good.</p>
+{% if not rows %}
+<p class="muted">Nothing is shared right now. Open a photo and press <b>Share</b> to make a link.</p>
+{% else %}
+<div class="grid" id="shareGrid">
+  {% for r in rows %}
+  <div class="tile" data-token="{{ r.token }}" style="cursor:default">
+    <a href="{{ url_for('photo_permalink', file_id=r.file_id) }}"><img src="{{ url_for('thumbnail', file_id=r.file_id) }}" loading="lazy" alt=""></a>
+    <div class="muted" style="font-size:12px; padding:4px 6px; line-height:1.4">
+      {{ r.album or "No album" }}<br>
+      {{ (r.capture_datetime or "")[:10] }} &middot; {{ r.views }} view{{ "" if r.views == 1 else "s" }}<br>
+      <button class="ghost share-copy" data-url="{{ host }}{{ url_for('share_view', token=r.token) }}">Copy link</button>
+      <button class="danger share-stop">Turn off</button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+<script>
+document.querySelectorAll(".share-copy").forEach((b) =>
+  b.addEventListener("click", () => copyText(b.dataset.url).then((ok) => { b.textContent = ok ? "Copied" : "Copy link"; })));
+document.querySelectorAll(".share-stop").forEach((b) =>
+  b.addEventListener("click", async () => {
+    const tile = b.closest(".tile");
+    if (!confirm("Turn off this link? Anyone who has it won't be able to open it.")) return;
+    await postJSON(`/shares/${tile.dataset.token}/stop`, {});
+    tile.remove();
+  }));
+</script>
+{% endblock %}

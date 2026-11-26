@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block content %}
+<h1>Search</h1>
+
+<form method="get" id="searchForm">
+  <div class="filter-bar">
+    <button type="button" class="{{ 'primary' if media_type=='all' else 'ghost' }}" data-media="all">All</button>
+    <button type="button" class="{{ 'primary' if media_type=='photo' else 'ghost' }}" data-media="photo">Photos</button>
+    <button type="button" class="{{ 'primary' if media_type=='video' else 'ghost' }}" data-media="video">Videos</button>
+  </div>
+  <input type="hidden" name="media_type" id="mediaTypeInput" value="{{ media_type }}">
+
+  <div class="filter-bar" style="flex-wrap:wrap">
+    <label class="muted" for="personInput" style="width:100%">People (adds together -- finds photos with all of them)</label>
+    <input type="text" id="personInput" list="knownNames" autocomplete="off" placeholder="Type a name and press Enter&hellip;" style="flex:1; min-width:200px; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+    <datalist id="knownNames"></datalist>
+  </div>
+  <div class="filter-bar" style="flex-wrap:wrap" id="peopleChips">
+    {% for p in people %}
+    <span class="badge status-in_progress" data-person="{{ p }}">{{ p }} &times;</span>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="people" id="peopleInput" value="{{ people | join(',') }}">
+
+  <div class="filter-bar" style="flex-wrap:wrap">
+    <input type="text" name="place" value="{{ place }}" placeholder="Place (e.g. Springfield)" style="flex:1; min-width:180px; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+    <input type="text" name="event" value="{{ event_q }}" placeholder="Event / album name" style="flex:1; min-width:180px; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+  </div>
+  <div class="filter-bar" style="flex-wrap:wrap">
+    <input type="text" name="description" value="{{ description }}" placeholder="Describe what's in the photo (e.g. swim suits, coupons)" style="flex:1; min-width:280px; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+    <label class="sr-only" for="sortSelect">Sort by</label>
+    <select id="sortSelect" name="sort" style="padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+      <option value="newest" {{ 'selected' if sort=='newest' }}>Newest first</option>
+      <option value="oldest" {{ 'selected' if sort=='oldest' }}>Oldest first</option>
+      <option value="match" {{ 'selected' if sort=='match' }}>Best match (description)</option>
+    </select>
+    <button class="primary" type="submit">Search</button>
+  </div>
+  <p class="muted" style="margin-top:4px;">
+    Description search looks at what's actually in the photo (a locally-run image model, nothing sent
+    anywhere) -- good for open-ended stuff no name/place/event covers, like "swim suits" or "coupons".
+  </p>
+</form>
+
+{% if has_query %}
+<p class="muted">{{ total }} result{{ 's' if total != 1 else '' }} &middot; page {{ page }}</p>
+
+{% if not results %}
+<p class="muted">No matches.</p>
+{% endif %}
+
+<div class="grid" id="grid">
+  {% for f in results %}
+  <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
+    <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy">
+    <div class="meta">{{ f.capture_datetime[:10] if f.capture_datetime else '' }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="filter-bar">
+  {% if page > 1 %}<a href="{{ url_for('search_view', media_type=media_type, people=people|join(','), place=place, event=event_q, description=description, sort=sort, page=page-1) }}"><button class="ghost">&larr; Previous</button></a>{% endif %}
+  {% if has_more %}<a href="{{ url_for('search_view', media_type=media_type, people=people|join(','), place=place, event=event_q, description=description, sort=sort, page=page+1) }}"><button class="ghost">Next &rarr;</button></a>{% endif %}
+</div>
+{% else %}
+<p class="muted">Pick at least one person, place, event, or description to search.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const mediaTypeInput = document.getElementById("mediaTypeInput");
+document.querySelectorAll("[data-media]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    mediaTypeInput.value = btn.dataset.media;
+    document.getElementById("searchForm").requestSubmit();
+  });
+});
+
+const peopleChips = document.getElementById("peopleChips");
+const peopleInput = document.getElementById("peopleInput");
+const personInput = document.getElementById("personInput");
+let selectedPeople = {{ people | tojson }};
+
+function syncPeopleInput() {
+  peopleInput.value = selectedPeople.join(",");
+}
+
+function renderChips() {
+  peopleChips.innerHTML = "";
+  for (const name of selectedPeople) {
+    const chip = document.createElement("span");
+    chip.className = "badge status-in_progress";
+    chip.dataset.person = name;
+    chip.style.cursor = "pointer";
+    chip.title = "Remove";
+    chip.textContent = name + " ×";
+    chip.addEventListener("click", () => {
+      selectedPeople = selectedPeople.filter((n) => n !== name);
+      syncPeopleInput();
+      renderChips();
+    });
+    peopleChips.appendChild(chip);
+  }
+}
+renderChips();
+
+// Known names, for turning whatever was typed ("alice novak") into
+// the exact stored spelling.
+let knownNames = [];
+
+// Adds whatever is in the People box as a person. Called on Enter and on
+// submit -- otherwise a name typed (or picked from the iPad's suggestion
+// list) without pressing Enter was silently dropped from the search.
+function commitPersonInput() {
+  const typed = personInput.value.trim();
+  personInput.value = "";
+  if (!typed) return;
+  const name = knownNames.find((n) => n.toLowerCase() === typed.toLowerCase()) || typed;
+  if (!selectedPeople.some((n) => n.toLowerCase() === name.toLowerCase())) {
+    selectedPeople.push(name);
+    syncPeopleInput();
+    renderChips();
+  }
+}
+
+personInput.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  commitPersonInput();
+});
+document.getElementById("searchForm").addEventListener("submit", commitPersonInput);
+
+fetch("/api/known_face_names").then((r) => r.json()).then((names) => {
+  knownNames = names;
+  const datalist = document.getElementById("knownNames");
+  for (const n of names) {
+    const opt = document.createElement("option");
+    opt.value = n;
+    datalist.appendChild(opt);
+  }
+});
+
+const grid = document.getElementById("grid");
+if (grid && window.Lightbox) {
+  // Results can mix photos and videos (media_type=all) but the lightbox
+  // itself only ever plays one type per session -- filter next/prev
+  // navigation down to whatever type was actually clicked, rather than
+  // trying to render a video through the photo path (or vice versa) a
+  // couple of taps later.
+  const fileIds = {{ results | map(attribute='id') | list | tojson }};
+  const fileTypes = {{ results | map(attribute='media_type') | list | tojson }};
+  grid.addEventListener("click", (e) => {
+    const tile = e.target.closest(".tile");
+    if (!tile) return;
+    const id = Number(tile.dataset.fileId);
+    const clickedType = fileTypes[fileIds.indexOf(id)];
+    const sameTypeIds = fileIds.filter((_, i) => fileTypes[i] === clickedType);
+    Lightbox.open(sameTypeIds, sameTypeIds.indexOf(id), clickedType, {
+      // Drop a deleted file from the results too -- otherwise its tile
+      // stayed in the grid and reopening it showed a broken image (404).
+      onDelete: (deletedId) => {
+        const i = fileIds.indexOf(deletedId);
+        if (i !== -1) {
+          fileIds.splice(i, 1);
+          fileTypes.splice(i, 1);
+        }
+        grid.querySelectorAll(`.tile[data-file-id="${deletedId}"]`).forEach((t) => t.remove());
+      },
+      onRotate: (rotatedId) => {
+        const img = grid.querySelector(`.tile[data-file-id="${rotatedId}"] img`);
+        if (img) img.src = `/thumbnail/${rotatedId}?t=${Date.now()}`;
+      },
+    });
+  });
+}
+</script>
+{% endblock %}

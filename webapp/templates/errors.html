@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Errors{% endblock %}
+{% block content %}
+<h1>Errors ({{ rows|length }})</h1>
+<p class="muted">
+  Files the pipeline could not fully process, or that turned out to be unrecoverable (source data
+  missing or corrupted, a naming collision, etc). These are excluded from the library counts and
+  every browse/review page. Nothing here can be restored through the app -- the message explains why.
+</p>
+
+{% if not rows %}
+<p class="muted">No errors right now.</p>
+{% endif %}
+
+<div style="overflow-x:auto">
+<table>
+  <thead>
+    <tr><th>File</th><th>Type</th><th>Original path</th><th>Why</th><th>When</th></tr>
+  </thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.renamed_filename or ('#' ~ r.id) }}</td>
+      <td>{{ r.media_type }}</td>
+      <td class="muted" style="max-width:320px; word-break:break-all;">{{ r.original_path or '' }}</td>
+      <td style="max-width:420px;">{{ r.error_message or '' }}</td>
+      <td class="muted" style="white-space:nowrap;">{{ r.updated_at }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div style="max-width:360px; margin:40px auto;">
+  <h1>Log in</h1>
+  {% for m in get_flashed_messages() %}<p style="color:#ff9a9d">{{ m }}</p>{% endfor %}
+  {% if not has_users %}<p class="muted">No accounts exist yet. Create the first one on the computer the app runs on: <code>python3 manage_users.py add &lt;username&gt; --admin</code></p>{% endif %}
+  <form method="post">
+    <p><label for="username">Username</label><br>
+      <input id="username" name="username" type="text" autocomplete="username" autofocus required
+             style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></p>
+    <p><label for="password">Password</label><br>
+      <input id="password" name="password" type="password" autocomplete="current-password" required
+             style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></p>
+    <button class="primary" type="submit">Log in</button>
+  </form>
+</div>
+{% endblock %}

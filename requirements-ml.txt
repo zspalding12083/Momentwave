@@ -1,0 +1,7 @@
+# Optional, CPU-only is fine: face detection/grouping, description search, content review.
+# For a smaller CPU-only PyTorch: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+open_clip_torch>=2.24
+insightface>=0.7
+onnxruntime>=1.17
+opencv-python-headless>=4.9

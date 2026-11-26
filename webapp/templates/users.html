@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Accounts{% endblock %}
+{% block content %}
+<h1>Accounts</h1>
+<p class="muted">Everyone needs an account to use the app. Admins can add and remove accounts; everyone can change
+  their own password (changing it signs out your other devices).</p>
+{% for m in get_flashed_messages() %}<p style="color:var(--ok)">{{ m }}</p>{% endfor %}
+
+<div style="overflow-x:auto">
+<table>
+  <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Last login</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for u in rows %}
+  <tr>
+    <td>{{ u.username }}</td>
+    <td>{{ u.display_name }}</td>
+    <td>{{ 'Admin' if u.is_admin else 'Member' }}</td>
+    <td class="muted">{{ u.last_login_at or 'never' }}</td>
+    <td>
+      <form method="post" action="{{ url_for('auth.users_password', user_id=u.id) }}" style="display:inline-flex; gap:6px; flex-wrap:wrap">
+        <label class="sr-only" for="pw{{ u.id }}">New password for {{ u.username }}</label>
+        {% if u.id == current_user.id %}
+        <label class="sr-only" for="cur{{ u.id }}">Current password</label>
+        <input id="cur{{ u.id }}" name="current_password" type="password" placeholder="Current password" required autocomplete="current-password"
+               style="padding:6px; border-radius:6px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+        {% endif %}
+        <input id="pw{{ u.id }}" name="password" type="password" placeholder="New password" required minlength="10" autocomplete="new-password"
+               style="padding:6px; border-radius:6px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+        <button class="ghost" type="submit">Set password</button>
+      </form>
+      {% if current_user.is_admin %}
+      <form method="post" action="{{ url_for('auth.users_admin', user_id=u.id) }}" style="display:inline">
+        <input type="hidden" name="is_admin" value="{{ 0 if u.is_admin else 1 }}">
+        <button class="ghost" type="submit">{{ 'Make member' if u.is_admin else 'Make admin' }}</button>
+      </form>
+      <form method="post" action="{{ url_for('auth.users_delete', user_id=u.id) }}" style="display:inline"
+            onsubmit="return confirm('Delete the account {{ u.username }}?')">
+        <button class="danger" type="submit">Delete</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">No accounts yet -- add the first one below.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if current_user.is_admin %}
+<h2>Add an account</h2>
+<form method="post" action="{{ url_for('auth.users_add') }}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end">
+  <label>Username<br><input name="username" required pattern="[A-Za-z0-9_.\-]{2,32}" autocomplete="off"
+    style="padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></label>
+  <label>Display name<br><input name="display_name" autocomplete="off"
+    style="padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></label>
+  <label>Password<br><input name="password" type="password" required minlength="10" autocomplete="new-password"
+    style="padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></label>
+  <label><input type="checkbox" name="is_admin" value="1"> Admin</label>
+  <button class="primary" type="submit">Add</button>
+</form>
+{% endif %}
+{% endblock %}

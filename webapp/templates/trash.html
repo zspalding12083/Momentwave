@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Trash{% endblock %}
+{% block content %}
+<h1>Trash</h1>
+<p class="muted">Deleted files land here first and can be restored. "Empty trash" permanently deletes everything below.</p>
+
+<div class="card">
+<table>
+  <tr><th></th><th>Path</th><th>Size</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><img src="{{ url_for('thumbnail', file_id=r.id) }}" style="width:60px;height:60px;object-fit:cover;border-radius:6px" loading="lazy"></td>
+    <td class="muted">{{ r.current_path or r.conversion_output_path }}</td>
+    <td>{{ r.size_bytes | human_size }}</td>
+    <td><button class="ghost restore-btn" data-id="{{ r.id }}">Restore</button></td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+<div class="actionbar">
+  <button class="danger" id="emptyBtn">Empty trash permanently</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll(".restore-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    await postJSON(`/trash/${btn.dataset.id}/restore`, {});
+    window.location.reload();
+  });
+});
+document.getElementById("emptyBtn").addEventListener("click", async () => {
+  if (!confirm("This permanently deletes every file in trash. This cannot be undone. Continue?")) return;
+  try {
+    await postJSON("/trash/empty", { confirm: true });
+  } catch (e) {
+    let msg = "Could not empty trash.";
+    try { msg = JSON.parse(e.message).error || msg; } catch (_) {}
+    alert(msg);
+    return;
+  }
+  window.location.reload();
+});
+</script>
+{% endblock %}

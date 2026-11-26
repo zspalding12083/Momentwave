@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Vertical videos{% endblock %}
+{% block content %}
+<div class="filter-bar">
+  <a href="{{ url_for('browse_events', media_type='video') }}"><button class="ghost">&larr; All events</button></a>
+  <button class="ghost" id="selectModeBtn" style="margin-left:auto">Select</button>
+</div>
+
+<h1>Vertical videos (TikTok/Reels-style)</h1>
+<p class="muted">{{ total }} videos &middot; page {{ page }}</p>
+
+<div class="grid" id="grid">
+  {% for f in files %}
+  <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
+    <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy">
+    <div class="check select-check" hidden>&#10003;</div>
+    <div class="meta">{{ '%.0f'|format(f.duration_seconds) }}s &middot; {{ f.capture_datetime[:10] if f.capture_datetime else '' }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="filter-bar">
+  {% if page > 1 %}<a href="{{ url_for('browse_vertical_videos', page=page-1) }}"><button class="ghost">Newer</button></a>{% endif %}
+  {% if has_more %}<a href="{{ url_for('browse_vertical_videos', page=page+1) }}"><button class="ghost">Older</button></a>{% endif %}
+</div>
+
+<div class="actionbar" id="selectBar" hidden>
+  <button class="ghost" id="cancelSelectBtn">Cancel</button>
+  <button class="ghost" id="selectAllBtn">Select all</button>
+  <button class="primary" id="moveSelBtn" disabled>Move to album</button>
+  <button class="danger" id="deleteSelBtn" disabled>Delete selected</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const fileIds = {{ files | map(attribute='id') | list | tojson }};
+const fileNames = {{ files | map(attribute='renamed_filename') | list | tojson }};
+const mediaType = "video";
+const grid = document.getElementById("grid");
+const selectModeBtn = document.getElementById("selectModeBtn");
+const selectBar = document.getElementById("selectBar");
+const deleteSelBtn = document.getElementById("deleteSelBtn");
+const moveSelBtn = document.getElementById("moveSelBtn");
+
+let selectMode = false;
+const selected = new Set();
+let anchorIndex = null;
+
+function setSelectMode(on) {
+  selectMode = on;
+  selectBar.hidden = !on;
+  selectModeBtn.textContent = on ? "Done" : "Select";
+  grid.querySelectorAll(".select-check").forEach((el) => (el.hidden = !on));
+  if (!on) {
+    selected.clear();
+    anchorIndex = null;
+    grid.querySelectorAll(".tile.selected").forEach((t) => t.classList.remove("selected"));
+    deleteSelBtn.disabled = true;
+    moveSelBtn.disabled = true;
+  }
+}
+
+selectModeBtn.addEventListener("click", () => setSelectMode(!selectMode));
+document.getElementById("cancelSelectBtn").addEventListener("click", () => setSelectMode(false));
+document.getElementById("selectAllBtn").addEventListener("click", () => {
+  grid.querySelectorAll(".tile").forEach((t) => {
+    selected.add(t.dataset.fileId);
+    t.classList.add("selected");
+  });
+  deleteSelBtn.disabled = selected.size === 0;
+  moveSelBtn.disabled = selected.size === 0;
+});
+
+function removeFromGrid(id) {
+  const idx = fileIds.indexOf(id);
+  if (idx !== -1) {
+    fileIds.splice(idx, 1);
+    fileNames.splice(idx, 1);
+  }
+  const tile = grid.querySelector(`.tile[data-file-id="${id}"]`);
+  if (tile) tile.remove();
+  selected.delete(String(id));
+}
+
+grid.addEventListener("click", (e) => {
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  const id = tile.dataset.fileId;
+
+  if (selectMode) {
+    const tiles = Array.from(grid.querySelectorAll(".tile"));
+    const index = tiles.indexOf(tile);
+    if (e.shiftKey && anchorIndex !== null) {
+      const [start, end] = index < anchorIndex ? [index, anchorIndex] : [anchorIndex, index];
+      for (let i = start; i <= end; i++) {
+        selected.add(tiles[i].dataset.fileId);
+        tiles[i].classList.add("selected");
+      }
+    } else {
+      if (selected.has(id)) {
+        selected.delete(id);
+        tile.classList.remove("selected");
+      } else {
+        selected.add(id);
+        tile.classList.add("selected");
+      }
+      anchorIndex = index;
+    }
+    deleteSelBtn.disabled = selected.size === 0;
+    moveSelBtn.disabled = selected.size === 0;
+    return;
+  }
+
+  if (!window.Lightbox) return;
+  const index = fileIds.indexOf(Number(id));
+  Lightbox.open(fileIds, index, mediaType, {
+    names: fileNames,
+    onDelete: (deletedId) => removeFromGrid(deletedId),
+  });
+});
+
+deleteSelBtn.addEventListener("click", async () => {
+  const ids = Array.from(selected).map(Number);
+  if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} selected video(s)? They'll go to Trash and can be restored.`)) return;
+  await postJSON("/files/bulk_delete", { file_ids: ids, detail: "vertical videos" });
+  ids.forEach(removeFromGrid);
+  setSelectMode(false);
+});
+
+moveSelBtn.addEventListener("click", async () => {
+  const ids = Array.from(selected).map(Number);
+  if (!ids.length || !window.MoveDialog) return;
+  const result = await MoveDialog.open(mediaType, ids);
+  if (!result) return;
+  const body = { file_ids: ids };
+  if (result.eventId) body.event_id = result.eventId;
+  else if (result.newLabel) body.new_event_label = result.newLabel;
+  else return;
+  const data = await postJSON("/files/move_to_event", body);
+  if (data.ok) {
+    ids.forEach(removeFromGrid);
+    setSelectMode(false);
+  }
+});
+</script>
+{% endblock %}

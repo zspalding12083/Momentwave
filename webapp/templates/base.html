@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>{% block title %}Momentwave{% endblock %}</title>
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v={{ static_version }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}?v={{ static_version }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}?v={{ static_version }}">
+  <meta name="apple-mobile-web-app-title" content="Momentwave">
+  <meta name="theme-color" content="#e0727a">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ static_version }}">
+</head>
+<body>
+  <nav class="topnav">
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    <a href="{{ url_for('duplicates_list') }}">Duplicates</a>
+    <a href="{{ url_for('review_category', category='meme') }}">Review</a>
+    <a href="{{ url_for('browse_events') }}">Browse</a>
+    <a href="{{ url_for('on_this_day') }}">On this day</a>
+    <a href="{{ url_for('search_view') }}">Search</a>
+    <a href="{{ url_for('faces_overview') }}">Faces</a>
+    <a href="{{ url_for('trash_view') }}">Trash</a>
+    <a href="{{ url_for('activity_view') }}">Activity</a>
+    <a href="{{ url_for('shares_view') }}">Shared</a>
+    {% if current_user %}
+    <span style="margin-left:auto; display:flex; align-items:center; gap:4px;">
+      {% if current_user.is_admin %}<a href="{{ url_for('auth.users_page') }}">Accounts</a>{% endif %}
+      <a href="{{ url_for('auth.users_page') }}" title="Change password">{{ current_user.display_name }}</a>
+      <form method="post" action="{{ url_for('auth.logout') }}" style="margin:0"><button class="ghost" type="submit">Log out</button></form>
+    </span>
+    {% endif %}
+  </nav>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <div id="lightbox" hidden>
+    <div class="lb-topbar">
+      <span class="lb-filename"></span>
+      <span class="lb-faces"></span>
+    </div>
+    <button class="lb-btn lb-close" aria-label="Close">&times;</button>
+    <button class="lb-btn lb-prev" aria-label="Previous">&#10094;</button>
+    <button class="lb-btn lb-next" aria-label="Next">&#10095;</button>
+    <div class="lb-content" id="lbContent">
+      <img class="lb-img" hidden>
+      <video class="lb-video" controls hidden></video>
+      <div id="lbFacesOverlay" hidden></div>
+    </div>
+    <div class="lb-map" id="lbMap" hidden>
+      <iframe title="Where this was taken" loading="lazy" referrerpolicy="no-referrer"></iframe>
+      <a target="_blank" rel="noopener noreferrer">Open in Maps</a>
+    </div>
+    <div class="lb-bar">
+      <span class="lb-counter muted"></span>
+      <span class="lb-zoom">
+        <button class="ghost" id="lbZoomOutBtn" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
+        <button class="ghost lb-zoom-label" id="lbZoomLabel" title="Back to fit (0)">100%</button>
+        <button class="ghost" id="lbZoomInBtn" title="Zoom in (+). Also: mouse wheel, double-click, pinch" aria-label="Zoom in">+</button>
+      </span>
+      <button class="ghost" id="lbFacesBtn" title="Show/edit faces">Faces</button>
+      <button class="ghost" id="lbAddFaceBtn" hidden title="Drag a box around a missed face">+ Add face</button>
+      <button class="ghost" id="lbRotateCcwBtn" title="Rotate left">&#8634;</button>
+      <button class="ghost" id="lbRotateCwBtn" title="Rotate right">&#8635;</button>
+      <button class="ghost" id="lbLinkBtn" title="Copy a link to this photo (family who log in)">Copy link</button>
+      <button class="ghost" id="lbShareBtn" title="Make a link anyone on the home network can open without logging in">Share</button>
+      <button class="ghost" id="lbCoverBtn" hidden title="Show this photo for the album in the album list">Album cover</button>
+      <button class="ghost" id="lbKeepAllBtn" hidden>Keep all (not dupes)</button>
+      <button class="danger" id="lbDeleteBtn">Delete</button>
+    </div>
+  </div>
+
+  <datalist id="lbKnownNames"></datalist>
+  <div id="faceNamePopup" hidden>
+    <input type="text" id="faceNamePopupInput" list="lbKnownNames" autocomplete="off" placeholder="Name this person...">
+    <button class="primary" id="faceNamePopupSave">Save</button>
+    <button class="ghost" id="faceNamePopupUntag" hidden title="Remove this name; the face box stays, unnamed">Untag</button>
+    <button class="ghost" id="faceNamePopupNotFace" hidden title="Hide this box -- it isn't a face">Not a face</button>
+    <button class="ghost" id="faceNamePopupCancel">Cancel</button>
+  </div>
+
+  <div id="moveDialog" hidden>
+    <div class="move-dialog-card">
+      <h3>Move to album</h3>
+      <input type="search" id="moveDialogSearch" placeholder="Search albums (e.g. beach 2015)" autocomplete="off">
+      <div id="moveDialogList" class="move-dialog-list" role="listbox"></div>
+      <label class="muted">or create a new album</label>
+      <input type="text" id="moveDialogNewName" placeholder="New album name">
+      <div class="move-dialog-actions">
+        <button class="ghost" id="moveDialogCancel">Cancel</button>
+        <button class="primary" id="moveDialogConfirm">Move</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}?v={{ static_version }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

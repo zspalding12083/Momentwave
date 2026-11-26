@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% from "_on_this_day.html" import otd_groups, otd_script %}
+{% block content %}
+<h1>Momentwave</h1>
+
+<h2>Library</h2>
+<div class="stat-grid">
+  <div class="stat"><div class="num" data-count="photos">{{ counts.photos }}</div><div class="label">Photos in library</div></div>
+  <div class="stat"><div class="num" data-count="videos">{{ counts.videos }}</div><div class="label">Videos in library</div></div>
+  <a class="rowlink" href="{{ url_for('junk_view') }}"><div class="stat"><div class="num" data-count="junk">{{ counts.junk }}</div><div class="label">Junk / unresolved</div></div></a>
+  <a class="rowlink" href="{{ url_for('errors_view') }}"><div class="stat"><div class="num" data-count="errors">{{ counts.errors }}</div><div class="label">Errors</div></div></a>
+  <div class="stat"><div class="num" data-count="unresolved_dupes">{{ counts.unresolved_dupes }}</div><div class="label">Unresolved duplicate groups</div></div>
+  <div class="stat"><div class="num" data-count="trashed">{{ counts.trashed }}</div><div class="label">In trash</div></div>
+</div>
+
+<h2>Review queues</h2>
+<div class="stat-grid">
+  {% for cat, n in review_counts.items() %}
+  <a class="rowlink" href="{{ url_for('review_category', category=cat) }}">
+    <div class="stat"><div class="num" data-review="{{ cat }}">{{ n }}</div><div class="label">{{ cat.replace('_',' ') }}</div></div>
+  </a>
+  {% endfor %}
+</div>
+
+<h2>Pipeline progress</h2>
+<div class="filter-bar">
+  <button class="primary" id="rescanBtn">Rescan libraries</button>
+  <span class="muted" id="rescanMsg"></span>
+</div>
+<div class="card" id="stageCard">
+  {% for s in stages %}
+  <div class="stage-row" data-stage="{{ s.stage_name }}">
+    <div class="stage-row-top">
+      {% set parts = s.stage_name.split('_', 1) %}
+      {% if parts|length == 2 and parts[0][:2].isdigit() %}
+      <span><strong>{{ parts[0] }}</strong> {{ parts[1].replace('_',' ') }}</span>
+      {% else %}
+      <span>{{ s.stage_name.replace('_',' ') }}</span>
+      {% endif %}
+      <span class="badge status-{{ s.status }}">{{ s.status.replace('_',' ') }}</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill status-{{ s.status }}" style="width: {{ s.pct }}%"></div>
+    </div>
+    <div class="stage-row-bottom muted">
+      {% if s.total %}{{ s.done }} / {{ s.total }} ({{ s.pct }}%){% else %}{{ s.done }} processed{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{# "On this day" sits below the dashboard's own content so the Dashboard
+   link still lands on the dashboard; the full view is /on-this-day. #}
+<div class="card otd-banner" style="margin-top:20px">
+  <div class="otd-banner-top">
+    <h2>On this day &mdash; {{ otd_day.strftime("%B %-d") }}</h2>
+    <a href="{{ url_for('on_this_day') }}">{% if otd_list %}See all{% else %}Browse other days{% endif %} &rarr;</a>
+  </div>
+  {% if otd_list %}
+  {{ otd_groups(otd_list, otd_day, limit=6) }}
+  {% else %}
+  <p class="muted">Nothing from {{ otd_day.strftime("%B %-d") }} in past years.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ otd_script() }}
+<script>
+// "09b_regroup_exact_dups" -> "<strong>09b</strong> regroup exact dups", same as the server-rendered rows.
+function addStageRow(stageName) {
+  const row = document.createElement("div");
+  row.className = "stage-row";
+  row.dataset.stage = stageName;
+  const m = stageName.match(/^(\d\d[a-z]?)_(.*)$/);
+  const label = document.createElement("span");
+  if (m) {
+    const num = document.createElement("strong");
+    num.textContent = m[1];
+    label.append(num, " " + m[2].replace(/_/g, " "));
+  } else {
+    label.textContent = stageName.replace(/_/g, " ");
+  }
+  row.innerHTML = '<div class="stage-row-top"><span class="badge"></span></div>' +
+    '<div class="progress-track"><div class="progress-fill"></div></div><div class="stage-row-bottom muted"></div>';
+  row.querySelector(".stage-row-top").prepend(label);
+  const rows = [...document.querySelectorAll("#stageCard .stage-row")];
+  const after = rows.find((r) => r.dataset.stage > stageName);
+  document.getElementById("stageCard").insertBefore(row, after || null);
+  return row;
+}
+
+async function refreshPipelineStatus() {
+  try {
+    const resp = await fetch("{{ url_for('api_pipeline_status') }}");
+    const data = await resp.json();
+    for (const s of data.stages) {
+      let row = document.querySelector(`.stage-row[data-stage="${s.stage_name}"]`);
+      if (!row) row = addStageRow(s.stage_name);  // a stage running for the first time
+      const badge = row.querySelector(".badge");
+      badge.textContent = s.status.replace(/_/g, " ");
+      badge.className = "badge status-" + s.status;
+      const fill = row.querySelector(".progress-fill");
+      fill.style.width = s.pct + "%";
+      fill.className = "progress-fill status-" + s.status;
+      const bottom = row.querySelector(".stage-row-bottom");
+      bottom.textContent = s.total ? `${s.done} / ${s.total} (${s.pct}%)` : `${s.done} processed`;
+    }
+    for (const [key, val] of Object.entries(data.counts || {})) {
+      const el = document.querySelector(`[data-count="${key}"]`);
+      if (el) el.textContent = val;
+    }
+    for (const [key, val] of Object.entries(data.review_counts || {})) {
+      const el = document.querySelector(`[data-review="${key}"]`);
+      if (el) el.textContent = val;
+    }
+    if (data.any_running) {
+      setTimeout(refreshPipelineStatus, 4000);
+    } else {
+      setTimeout(refreshPipelineStatus, 20000);
+    }
+  } catch (e) {
+    setTimeout(refreshPipelineStatus, 10000);
+  }
+}
+refreshPipelineStatus();
+
+const rescanBtn = document.getElementById("rescanBtn");
+const rescanMsg = document.getElementById("rescanMsg");
+rescanBtn.addEventListener("click", async () => {
+  rescanBtn.disabled = true;
+  rescanMsg.textContent = "Starting...";
+  try {
+    const resp = await fetch("{{ url_for('api_rescan') }}", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const data = await resp.json();
+    rescanMsg.textContent = data.ok ? "Rescan started -- new files will appear as stages progress above." : data.error;
+  } catch (e) {
+    rescanMsg.textContent = "Could not start rescan (see server log).";
+  } finally {
+    rescanBtn.disabled = false;
+    refreshPipelineStatus();
+  }
+});
+</script>
+{% endblock %}

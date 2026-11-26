@@ -1,0 +1,68 @@
+{# Year-grouped "On this day" thumbnails, shared by the dashboard banner and
+   the /on-this-day page. limit = max tiles per year (None = all); extra
+   ones collapse into a "+N more" tile linking to the full page. #}
+{% macro otd_groups(groups, day, limit=None) %}
+<div class="otd-groups">
+  {% for grp in groups %}
+  <section class="otd-year">
+    <h2 class="otd-year-header">
+      {{ grp.years_ago }} year{{ 's' if grp.years_ago != 1 else '' }} ago &mdash; {{ grp.year }}
+      <span class="muted">&middot; {{ grp.files|length }} item{{ 's' if grp.files|length != 1 else '' }}</span>
+    </h2>
+    {% if grp.albums %}
+    <div class="otd-albums">
+      {% for a in grp.albums %}
+      <a class="otd-album" href="{{ url_for('browse_event_detail', event_id=a.id) }}" title="Open album">{{ a.label }} <span class="muted">({{ a.count }})</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="grid otd-grid">
+      {% set shown = grp.files if limit is none else grp.files[:limit] %}
+      {% for f in shown %}
+      <div class="tile" data-file-id="{{ f.id }}" data-media="{{ f.media_type }}" data-name="{{ f.renamed_filename or '' }}" tabindex="0" role="button">
+        <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy" alt="">
+        <div class="meta">{% if f.media_type == 'video' %}&#9654; {% endif %}{{ f.capture_datetime[11:16] }}</div>
+      </div>
+      {% endfor %}
+      {% if limit is not none and grp.files|length > limit %}
+      <a class="tile otd-more" href="{{ url_for('on_this_day', date=day.isoformat()) }}">+{{ grp.files|length - limit }} more</a>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{# Opens the lightbox on tile click. The lightbox plays one media type per
+   session, so next/prev walks the clicked type only (same as Search). #}
+{% macro otd_script() %}
+<script>
+document.querySelectorAll(".otd-groups").forEach((root) => {
+  if (!window.Lightbox) return;
+  const tiles = () => Array.from(root.querySelectorAll(".tile[data-file-id]"));
+  function openTile(tile) {
+    const type = tile.dataset.media;
+    const same = tiles().filter((t) => t.dataset.media === type);
+    Lightbox.open(same.map((t) => Number(t.dataset.fileId)), same.indexOf(tile), type, {
+      names: same.map((t) => t.dataset.name),
+      onDelete: (id) => root.querySelectorAll(`.tile[data-file-id="${id}"]`).forEach((t) => t.remove()),
+      onRotate: (id) => {
+        const img = root.querySelector(`.tile[data-file-id="${id}"] img`);
+        if (img) img.src = `/thumbnail/${id}?t=${Date.now()}`;
+      },
+    });
+  }
+  root.addEventListener("click", (e) => {
+    const tile = e.target.closest(".tile[data-file-id]");
+    if (tile) openTile(tile);
+  });
+  root.addEventListener("keydown", (e) => {
+    const tile = e.target.closest(".tile[data-file-id]");
+    if (tile && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      openTile(tile);
+    }
+  });
+});
+</script>
+{% endmacro %}

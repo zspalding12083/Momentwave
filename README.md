@@ -1,0 +1,202 @@
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/zs-logo-horizontal-dark-bg.svg">
+    <img alt="ZS Tech | Zachary Spalding Technology Services" src="assets/brand/zs-logo-horizontal-light-bg.svg" height="64">
+  </picture>
+</p>
+
+# Momentwave
+
+A self-hosted home photo and video library. Point it at years of messy folders and it imports them,
+removes the duplicates, works out dates for undated photos, sorts everything into event albums, and
+gives the family a fast web app with face tagging, maps, search, share links and a full-screen viewer.
+Everything runs on your own computer, and no photo ever goes to the cloud.
+
+![An album, demo library](docs/screenshots/album.jpg)
+
+## Why
+
+Most families don't have *a* photo library. They have twenty years of camera cards, old phones,
+Picasa and iPhoto exports, cloud-service downloads and scanned prints, copied onto drives several
+times over. The same picture turns up in four places under four names. A camera's clock was
+twelve hours off for a whole year. Half the folders are called `DCIM` or `AmazonPhotos(26)`, and
+nobody can find the beach trip.
+
+Cloud photo services can sort that out, but only after you hand over every family photo, location
+and face. Momentwave was built to do the same job at home. It was written for one family's archive
+of about 150,000 photos and videos, and it now runs as their everyday photo app on a small Linux
+box on the home network.
+
+## What it does
+
+- **Imports messy folders.** Scans your source folders, reads EXIF / QuickTime / XMP metadata with
+  exiftool, skips junk (thumbnail caches, `.ini`, documents), and moves media into
+  `Photos/<album>/` and `Videos/<album>/`. Every stage can be stopped and rerun.
+- **Removes duplicates.** Byte-identical and pixel-identical copies are grouped automatically, and
+  near-duplicates (resized, re-saved, cropped) are found with perceptual hashes. It keeps the camera
+  original and moves the rest to the Trash, after you review them or in one click for exact copies.
+- **Dates undated photos.** Capture dates come from EXIF, video metadata, file names, folder names
+  and neighbouring photos, in that order. You can re-date a whole album, or a camera whose clock was
+  off, and it keeps the spacing between shots.
+- **Sorts into event albums.** Photos are grouped by time gaps and GPS jumps, and named from the
+  folder name when it looks human-made ("Beach trip 06") or from the date otherwise. Scanned prints
+  under `historical/<family>/` keep their own albums.
+- **Faces.** Imports names already tagged by Picasa / Windows Photo Gallery / Lightroom. It finds
+  new faces locally (insightface, CPU) and groups similar ones, so naming one group names hundreds.
+  Names are written back to the files (MWG regions), so other apps see them too.
+- **GPS and maps.** Shows where each album was taken. You can set the location for a selection by
+  address or saved place, and fill in missing GPS from the same album.
+- **Search.** Search by person (several at once means "together"), place, album, or a plain
+  description ("snow", "birthday cake"), using a local CLIP model.
+- **Viewer.** A full-screen lightbox with zoom, video playback, rotate, delete, face boxes,
+  "On this day" and permalinks.
+- **Share links.** One photo or video can be shared with someone who has no account. They get a
+  cleaned copy with GPS, names and camera details stripped. You can stop a link at any time.
+- **Accounts.** Family logins, with admins and members. Every change is written to an Activity log,
+  and deleted files go to a Trash you can restore from.
+
+| | |
+|---|---|
+| ![Viewer with map](docs/screenshots/viewer.jpg) | ![Description search](docs/screenshots/search.jpg) |
+| ![Dashboard](docs/screenshots/dashboard.jpg) | ![Duplicates](docs/screenshots/duplicates.jpg) |
+
+Screenshots use a demo library of scenery photos with made-up dates and public-landmark locations.
+
+## Privacy and security
+
+- It runs on your own computer. The only outside requests are the optional OpenStreetMap address
+  lookup when you type an address, and a one-time model download for faces and search.
+- Everyone has to log in. Every change request has to come from the app's own pages, which blocks
+  other websites from triggering actions (CSRF). Logins are throttled per address and per username.
+  Passwords are salted hashes with at least 10 characters, and changing a password signs out
+  your other devices.
+- Only admins can empty the Trash (permanent delete), start a rescan, or resolve every duplicate at
+  once.
+- Share links serve a metadata-stripped copy, never the original. If a copy can't be cleaned, the
+  link shows nothing.
+- See [docs/SECURITY.md](docs/SECURITY.md) for the security review and how to put Momentwave on the
+  internet safely.
+
+## Install (Linux)
+
+Developed and run on Ubuntu 26.04 with Python 3.14 (it needs Python 3.10 or later). Any Linux
+box with enough disk for your library should work.
+
+```bash
+sudo apt install python3 python3-pip python3-venv libimage-exiftool-perl ffmpeg sqlite3
+git clone https://github.com/zspalding12083/momentwave.git
+cd momentwave
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+# optional: faces, description search and junk-content review (large: PyTorch, CPU-only is fine)
+pip install -r requirements-ml.txt
+```
+
+Tell it where things are. Copy the example settings and edit the paths:
+
+```bash
+cp settings.env.example settings.env
+```
+
+```ini
+MOMENTWAVE_SOURCE_PICS=/mnt/photos/to-import/pics
+MOMENTWAVE_SOURCE_VIDEOS=/mnt/photos/to-import/videos
+MOMENTWAVE_LIBRARY=/mnt/photos/library
+```
+
+> **Momentwave moves files.** It moves media out of the source folders into the library (same
+> disk: a rename, nothing is copied or re-encoded except videos, which get an MP4 next to the
+> original). Try it on a copy of a few folders first, and keep a backup.
+
+Create the first (admin) account, build the library, then start the web app:
+
+```bash
+python3 manage_users.py add yourname --admin
+python3 run_pipeline.py          # first run over a big archive takes hours; safe to stop and rerun
+python3 -m webapp.serve          # production server (waitress); or: python3 -m webapp.app
+```
+
+Open <http://127.0.0.1:8420>. To use it from phones and tablets on your home network, set
+`MOMENTWAVE_BIND=0.0.0.0` and open `http://<this computer's address>:8420`.
+
+New photos later: drop new folders into the source folders and press **Rescan** on the dashboard
+(admin), or run `python3 run_pipeline.py` again. Only new files are processed.
+
+### Settings
+
+| Variable | Default | |
+|---|---|---|
+| `MOMENTWAVE_HOME` | `~/Momentwave` | base for the defaults below |
+| `MOMENTWAVE_SOURCE_PICS` / `_VIDEOS` | `<home>/import/pics`, `<home>/import/videos` | folders to import from |
+| `MOMENTWAVE_LIBRARY` | `<home>/library` | the organized library, database, thumbnails, trash |
+| `MOMENTWAVE_BIND` / `MOMENTWAVE_PORT` | `127.0.0.1` / `8420` | where the web app listens |
+| `MOMENTWAVE_BEHIND_PROXY` | off | trust one reverse proxy's `X-Forwarded-*`; turns on Secure cookies |
+| `MOMENTWAVE_SECURE_COOKIES` | = behind proxy | send the login cookie over HTTPS only |
+| `MOMENTWAVE_FAMILIES` | empty | optional names of `historical/<family>/` scan archives |
+| `MOMENTWAVE_KEEP_ALL_FOLDERS` | empty | extra folder-name regexes never treated as duplicates |
+| `MOMENTWAVE_GEOCODER_UA` | `Momentwave/0.1 ...` | User-Agent for OpenStreetMap address lookups |
+
+Saved places (one-tap locations in the Set location dialog) go in
+`<library>/saved_places.json`. See `saved_places.example.json`.
+
+### Reaching it from outside your home
+
+Don't open port 8420 on your router. Put an HTTPS reverse proxy in front instead (Caddy is the
+simplest, or nginx, or a tunnel such as Tailscale or Cloudflare Tunnel) and set
+`MOMENTWAVE_BEHIND_PROXY=1`. A Caddyfile:
+
+```
+photos.example.com {
+    reverse_proxy 127.0.0.1:8420
+}
+```
+
+## How it works
+
+`run_pipeline.py` runs numbered stages over a SQLite database (`<library>/media_library.db`):
+
+```
+scan -> junk files -> metadata -> exact hashes -> junk report -> event albums -> organize photos
+-> organize videos -> convert videos (MP4/H.264) -> renumber -> near-duplicates -> regroup exact
+-> content review (CLIP) -> import face tags -> detect faces -> group faces -> search index
+-> remove empty folders -> recount albums
+```
+
+Each stage only touches rows that still need work, so a rescan is cheap. The web app is Flask +
+Jinja templates + plain JavaScript, with no build step.
+
+```
+config.py          settings (env / settings.env)
+run_pipeline.py    runs all stages; --only / --up-to for one stage
+manage_users.py    list / add / passwd / admin / delete accounts from the command line
+pipeline/          the stages and shared helpers (db schema, dates, moves, naming)
+webapp/            the web app: app.py (routes), auth, share links, trash, faces, GPS, moves
+tests/             pytest
+```
+
+Run the tests with `pip install pytest && python3 -m pytest tests`.
+
+## Models and their licenses
+
+Face detection uses insightface's **buffalo_l** model pack, which is downloaded once on first use.
+Its weights are released by the insightface project **for non-commercial research use only**.
+Check its license before using Momentwave's face features commercially, or swap in another
+detector. Description search and content review use OpenCLIP `ViT-B-32` / `laion2b_s34b_b79k` (MIT).
+
+## Disclaimer
+
+This software is provided **as is**, without warranty of any kind. It moves, renames, rewrites
+metadata in and (from the Trash, when you empty it) permanently deletes files. Keep backups. The
+author is not liable for any loss of photos, videos or data, or for any disclosure of personal
+information, arising from its use. The [License](LICENSE) has the full warranty disclaimer.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). You can use, change and share Momentwave. If you
+run a modified version for other people over a network, you must offer them its source code.
+The ZS Tech mark files in `assets/brand/` are not covered by the AGPL: they are all rights reserved
+and may be used only to identify ZS Tech (Zachary Spalding Technology Services) and its projects.
+
+---
+
+<img src="assets/brand/zs-mark.svg" alt="" height="20" align="top"> A **ZS Tech** project · Zachary Spalding Technology Services · [zspalding12083](https://github.com/zspalding12083). Systems · Networks · Cloud · Open source.

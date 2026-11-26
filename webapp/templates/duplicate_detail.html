@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Duplicate group{% endblock %}
+{% block content %}
+<h1>Duplicate group #{{ group.id }} ({{ group.group_type }})</h1>
+{% if apart %}<p class="badge">Probably different photos: taken {{ apart }}. If so, tap &ldquo;Keep all (not dupes)&rdquo;.</p>{% endif %}
+<p class="muted">Tap a photo to select it, then choose an action below, or tap &#128269; to view it full-size. "Keep this one" deletes every other member of the group.</p>
+
+<div class="grid" id="grid">
+  {% for m in members %}
+  <div class="tile" data-file-id="{{ m.id }}" tabindex="0" role="button">
+    <img src="{{ url_for('thumbnail', file_id=m.id) }}" loading="lazy">
+    <button class="check view-btn" data-view-id="{{ m.id }}" style="left:6px;right:auto;background:rgba(0,0,0,0.55);border:2px solid #fff;">&#128269;</button>
+    <div class="check">&#10003;</div>
+    <div class="meta">{% if m.id == best_id %}<strong>Suggested keep ({{ best_reason }})</strong><br>{% endif %}{{ m.event_label or '' }}<br>{{ m.capture_datetime or '' }} &middot; {{ m.size_bytes | human_size }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="actionbar">
+  <button class="ghost" id="keepAllBtn">Keep all (not dupes)</button>
+  <button class="primary" id="keepOneBtn" disabled>Keep selected, delete rest</button>
+  <button class="danger" id="deleteSelBtn" disabled>Delete selected</button>
+  <button class="danger" id="deleteAllBtn">Delete all ({{ members|length }})</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const grid = document.getElementById("grid");
+const controller = initSelectableGrid(grid);
+const keepOneBtn = document.getElementById("keepOneBtn");
+// Pre-select the suggested copy (largest file) so "Keep selected, delete
+// rest" is one tap. Skipped for probably-different groups -- there the
+// likely answer is Keep all, not deleting anything.
+{% if best_id and not apart %}
+document.addEventListener("DOMContentLoaded", () => {
+  const best = grid.querySelector('.tile[data-file-id="{{ best_id }}"]');
+  if (best) best.click();
+});
+{% endif %}
+const deleteSelBtn = document.getElementById("deleteSelBtn");
+let memberIds = {{ members | map(attribute='id') | list | tojson }};
+let memberNames = {{ members | map(attribute='renamed_filename') | list | tojson }};
+
+// Removes a deleted member from this group's own grid/arrays without
+// reloading -- the Lightbox already advances to the next member on its
+// own after a delete, so reloading here just threw that away. But once
+// this was the group's second-to-last live member, there's nothing left
+// to "advance" to within the group (trash_file's own sync already marked
+// it resolved) -- staying put showing the sole survivor isn't useful, so
+// this moves on to the next unresolved group instead, same as the other
+// action buttons already do.
+async function removeFromGrid(id) {
+  const idx = memberIds.indexOf(id);
+  if (idx !== -1) {
+    memberIds.splice(idx, 1);
+    memberNames.splice(idx, 1);
+  }
+  const tile = grid.querySelector(`.tile[data-file-id="${id}"]`);
+  if (tile) tile.remove();
+
+  if (memberIds.length <= 1) {
+    const data = await (await fetch(`/duplicates/{{ group.id }}/next_unresolved${showAll ? "?all=1" : ""}`)).json();
+    if (window.Lightbox) window.Lightbox.close();
+    goToNextOrList(data, true);
+  }
+}
+
+grid.querySelectorAll(".view-btn").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!window.Lightbox) return;
+    const id = Number(btn.dataset.viewId);
+    Lightbox.open(memberIds, memberIds.indexOf(id), "{{ group.media_type }}", {
+      names: memberNames,
+      onDelete: (deletedId) => removeFromGrid(deletedId),
+      onKeepAll: () => doKeepAll(true),
+    });
+  });
+});
+
+document.addEventListener("selection-changed", (e) => {
+  const n = e.detail.count;
+  keepOneBtn.disabled = n !== 1;
+  deleteSelBtn.disabled = n === 0;
+});
+
+// Rendered with tojson, not inside quotes: autoescaping turned the "&" in
+// this URL into "&amp;", so the server never saw group_type and fell back to the Exact list.
+// showAll carries the list's "Show all similar groups" mode through, so the
+// next group and the way back stay in that same list.
+const showAll = {{ show_all | tojson }};
+const listUrl = {{ url_for('duplicates_list', media_type=group.media_type, group_type=group.group_type, all=1 if show_all else None) | tojson }};
+
+async function doKeepAll(openPreview) {
+  const result = await postJSON("{{ url_for('duplicate_resolve', group_id=group.id) }}", { action: "keep_all", all: showAll });
+  if (window.Lightbox) window.Lightbox.close();
+  goToNextOrList(result, openPreview);
+}
+
+// openPreview: only jump straight into the next group's lightbox when the
+// action that resolved this group itself came from inside the lightbox
+// (a delete or the lightbox's own Keep all). Actions taken from this page's
+// own grid/buttons should land on the next group's plain grid instead --
+// the user wasn't in preview mode, so don't force them into it.
+function goToNextOrList(result, openPreview) {
+  if (result && result.next_group_id) {
+    const params = new URLSearchParams();
+    if (openPreview) params.set("open", "1");
+    if (showAll) params.set("all", "1");
+    const suffix = params.toString() ? `?${params}` : "";
+    window.location = `/duplicates/${result.next_group_id}${suffix}`;
+  } else {
+    window.location = listUrl;
+  }
+}
+
+if (new URLSearchParams(window.location.search).get("open") === "1") {
+  const firstViewBtn = grid.querySelector(".view-btn");
+  if (firstViewBtn) firstViewBtn.click();
+}
+
+document.getElementById("keepAllBtn").addEventListener("click", () => doKeepAll(false));
+
+keepOneBtn.addEventListener("click", async () => {
+  const [keepId] = controller.getSelected();
+  if (!confirm("Delete every other file in this group?")) return;
+  const result = await postJSON("{{ url_for('duplicate_resolve', group_id=group.id) }}", { action: "keep_one", keep_file_id: keepId, all: showAll });
+  goToNextOrList(result, false);
+});
+
+deleteSelBtn.addEventListener("click", async () => {
+  const ids = controller.getSelected();
+  if (!confirm(`Delete ${ids.length} selected file(s)?`)) return;
+  const result = await postJSON("{{ url_for('duplicate_resolve', group_id=group.id) }}", { action: "delete_selected", delete_file_ids: ids, all: showAll });
+  if (result && result.resolved) {
+    goToNextOrList(result, false);
+  } else {
+    window.location.reload();
+  }
+});
+
+document.getElementById("deleteAllBtn").addEventListener("click", async () => {
+  if (!confirm(`Delete all ${memberIds.length} copies in this group? They'll go to Trash and can be restored.`)) return;
+  const result = await postJSON("{{ url_for('duplicate_resolve', group_id=group.id) }}", { action: "delete_all", all: showAll });
+  goToNextOrList(result, false);
+});
+</script>
+{% endblock %}

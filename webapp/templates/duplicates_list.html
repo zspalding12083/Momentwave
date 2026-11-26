@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Duplicates{% endblock %}
+{% block content %}
+<h1>Duplicate groups</h1>
+<div class="filter-bar">
+  <a href="{{ url_for('duplicates_list', media_type='photo', group_type=group_type) }}"><button class="{{ 'primary' if media_type=='photo' else 'ghost' }}">Photos</button></a>
+  <a href="{{ url_for('duplicates_list', media_type='video', group_type=group_type) }}"><button class="{{ 'primary' if media_type=='video' else 'ghost' }}">Videos</button></a>
+</div>
+<div class="filter-bar">
+  <a href="{{ url_for('duplicates_list', media_type=media_type, group_type='exact') }}"><button class="{{ 'primary' if group_type=='exact' else 'ghost' }}">Exact ({{ group_counts.exact }})</button></a>
+  <a href="{{ url_for('duplicates_list', media_type=media_type, group_type='near') }}"><button class="{{ 'primary' if group_type=='near' else 'ghost' }}">Similar ({{ group_counts.near }})</button></a>
+</div>
+
+{% if group_type == 'near' %}
+{% if show_all %}
+<p class="muted">Showing <strong>all</strong> similar-looking shots (bursts, re-saves, slight crops) &mdash; model guesses, review before bulk-deleting.
+  <a href="{{ url_for('duplicates_list', media_type=media_type, group_type='near') }}">Show only same-timestamp copies</a></p>
+{% else %}
+<p class="muted">Showing only near-duplicates with the <em>same timestamp name</em> (e.g. <code>2009-06-10_18-16-23.jpg</code> and <code>2009-06-10_18-16-23_1.jpg</code>) &mdash; the same shot imported twice.
+  <a href="{{ url_for('duplicates_list', media_type=media_type, group_type='near', all=1) }}">Show all {{ near_total }} similar groups</a></p>
+{% endif %}
+{% endif %}
+
+{% if groups %}
+<div class="filter-bar">
+  <button class="ghost" id="selectModeBtn">Select groups</button>
+  {% if group_type == 'exact' and group_counts.exact %}
+  <button class="danger" id="resolveAllBtn">Resolve all {{ group_counts.exact }} exact duplicate groups</button>
+  {% endif %}
+  <span class="muted" id="resolveAllStatus"></span>
+</div>
+{% if group_type == 'exact' %}
+<p class="muted">Exact groups show the same picture in every copy &mdash; identical files, identical pixels with only the metadata differing (an embedded colour profile can make one look slightly warmer or cooler), copies that were only shrunk or re-saved, or copies where one lost its rotation tag and shows sideways. Resolving keeps the untouched camera original first (over copies Photoshop/Picasa re-saved), then the copy that's the right way up (judged from upright faces) when copies disagree about rotation, the biggest copy of a shrunk/re-saved picture, otherwise the copy with a location, named faces or a date you set (else the one in a named album rather than a date-named folder or an AmazonPhotos dump, else the largest), copies any location or face names from the others onto it, and moves the rest to Trash (fully reversible).</p>
+{% endif %}
+{% endif %}
+
+{% if not groups %}
+<p class="muted">No unresolved {{ media_type }} {{ 'similar-photo' if group_type == 'near' else 'exact duplicate' }} groups{{ ' yet -- this scan runs after exact-duplicate detection' if group_type == 'near' else '' }}.</p>
+{% endif %}
+
+<div class="grid" id="grid">
+  {% for g in groups %}
+  <a class="rowlink tile" href="{{ url_for('duplicate_detail', group_id=g.id, all=1 if show_all else None) }}" data-group-id="{{ g.id }}">
+    {% if g.sample_file_id %}<img src="{{ url_for('thumbnail', file_id=g.sample_file_id) }}" loading="lazy">{% endif %}
+    <div class="check select-check" hidden>&#10003;</div>
+    <div class="meta">{{ g.member_count }} files &middot; {{ g.total_bytes | human_size }}{% if g.id in likely_different %}<br><span class="badge" title="Taken more than 1 km or more than a day apart">probably different</span>{% endif %}</div>
+  </a>
+  {% endfor %}
+</div>
+
+<div class="actionbar" id="selectBar" hidden>
+  <button class="ghost" id="cancelSelectBtn">Cancel</button>
+  <button class="ghost" id="selectAllGroupsBtn">Select all</button>
+  <button class="ghost" id="keepAllSelectedBtn" disabled>Keep all selected (0)</button>
+  {% if group_type == 'exact' %}
+  <button class="primary" id="resolveSelectedBtn" disabled>Resolve selected (0)</button>
+  {% endif %}
+  <button class="danger" id="deleteSelectedBtn" disabled>Delete all selected (0)</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const resolveAllBtn = document.getElementById("resolveAllBtn");
+const resolveAllStatus = document.getElementById("resolveAllStatus");
+const mediaType = {{ media_type | tojson }};
+
+async function pollResolveAllStatus() {
+  const data = await (await fetch(`/duplicates/resolve_all_exact/status?media_type=${mediaType}`)).json();
+  if (data.running) {
+    resolveAllBtn.disabled = true;
+    resolveAllStatus.textContent = `Working... ${data.remaining} group(s) left. This page will reload when done.`;
+    setTimeout(pollResolveAllStatus, 3000);
+  } else if (resolveAllBtn.disabled) {
+    // was running, now finished
+    window.location.reload();
+  }
+}
+
+if (resolveAllBtn) {
+  resolveAllBtn.addEventListener("click", async () => {
+    if (!confirm(`Keep one copy of each of the ${resolveAllBtn.textContent.match(/\d+/)[0]} exact-duplicate groups and move the rest to Trash? This runs in the background and can be undone from Trash.`)) return;
+    let data;
+    try {
+      data = await postJSON("/duplicates/resolve_all_exact", { media_type: mediaType });
+    } catch (e) {
+      try { data = JSON.parse(e.message); } catch (_) { data = {}; }
+    }
+    if (data.ok) {
+      pollResolveAllStatus();
+    } else {
+      alert(data.error || "Could not start.");
+    }
+  });
+  pollResolveAllStatus();
+}
+
+// -------------------------------------------------------- select mode
+const grid = document.getElementById("grid");
+const selectModeBtn = document.getElementById("selectModeBtn");
+const selectBar = document.getElementById("selectBar");
+const resolveSelectedBtn = document.getElementById("resolveSelectedBtn"); // exact tab only
+const deleteSelectedBtn = document.getElementById("deleteSelectedBtn");
+const keepAllSelectedBtn = document.getElementById("keepAllSelectedBtn");
+const selected = new Set();
+let selectMode = false;
+let anchorIndex = null;
+
+function setSelectMode(on) {
+  selectMode = on;
+  selectBar.hidden = !on;
+  if (selectModeBtn) selectModeBtn.textContent = on ? "Cancel" : "Select groups";
+  if (resolveAllBtn) resolveAllBtn.hidden = on;
+  grid.querySelectorAll(".select-check").forEach((el) => (el.hidden = !on));
+  if (!on) {
+    selected.clear();
+    anchorIndex = null;
+    grid.querySelectorAll(".tile.selected").forEach((t) => t.classList.remove("selected"));
+    updateSelectionButtons();
+  }
+}
+
+function updateSelectionButtons() {
+  if (resolveSelectedBtn) {
+    resolveSelectedBtn.textContent = `Resolve selected (${selected.size})`;
+    resolveSelectedBtn.disabled = selected.size === 0;
+  }
+  deleteSelectedBtn.textContent = `Delete all selected (${selected.size})`;
+  deleteSelectedBtn.disabled = selected.size === 0;
+  keepAllSelectedBtn.textContent = `Keep all selected (${selected.size})`;
+  keepAllSelectedBtn.disabled = selected.size === 0;
+}
+
+if (selectModeBtn) {
+  selectModeBtn.addEventListener("click", () => setSelectMode(!selectMode));
+  document.getElementById("cancelSelectBtn").addEventListener("click", () => setSelectMode(false));
+
+  grid.addEventListener("click", (e) => {
+    if (!selectMode) return;
+    const tile = e.target.closest(".tile");
+    if (!tile) return;
+    e.preventDefault();
+    const tiles = Array.from(grid.querySelectorAll(".tile"));
+    const index = tiles.indexOf(tile);
+
+    if (e.shiftKey && anchorIndex !== null) {
+      // Range-select everything between the last plain click (the
+      // "anchor") and this one, like Finder/Gmail -- matches the same
+      // gesture already used on Browse/Review/Duplicate-detail pages.
+      const [start, end] = index < anchorIndex ? [index, anchorIndex] : [anchorIndex, index];
+      for (let i = start; i <= end; i++) {
+        selected.add(tiles[i].dataset.groupId);
+        tiles[i].classList.add("selected");
+      }
+    } else {
+      const id = tile.dataset.groupId;
+      if (selected.has(id)) {
+        selected.delete(id);
+        tile.classList.remove("selected");
+      } else {
+        selected.add(id);
+        tile.classList.add("selected");
+      }
+      anchorIndex = index;
+    }
+    updateSelectionButtons();
+  });
+
+  document.getElementById("selectAllGroupsBtn").addEventListener("click", () => {
+    grid.querySelectorAll(".tile").forEach((t) => {
+      selected.add(t.dataset.groupId);
+      t.classList.add("selected");
+    });
+    updateSelectionButtons();
+  });
+
+  if (resolveSelectedBtn) {
+    resolveSelectedBtn.addEventListener("click", async () => {
+      const ids = Array.from(selected).map(Number);
+      if (!ids.length) return;
+      if (!confirm(`Keep one copy of each of the ${ids.length} selected group(s) and move the rest to Trash? This can be undone from Trash.`)) return;
+      resolveSelectedBtn.disabled = true;
+      deleteSelectedBtn.disabled = true;
+      const data = await postJSON("/duplicates/resolve_selected", { group_ids: ids });
+      if (data.ok) {
+        window.location.reload();
+      } else {
+        alert(data.error || "Could not resolve selected groups.");
+        resolveSelectedBtn.disabled = false;
+        deleteSelectedBtn.disabled = false;
+      }
+    });
+  }
+
+  deleteSelectedBtn.addEventListener("click", async () => {
+    const ids = Array.from(selected).map(Number);
+    if (!ids.length) return;
+    if (!confirm(`Delete every copy in all ${ids.length} selected group(s)? All members are moved to Trash (fully reversible) -- unlike "Resolve", nothing is kept.`)) return;
+    deleteSelectedBtn.disabled = true;
+    keepAllSelectedBtn.disabled = true;
+    if (resolveSelectedBtn) resolveSelectedBtn.disabled = true;
+    const data = await postJSON("/duplicates/delete_selected", { group_ids: ids });
+    if (data.ok) {
+      window.location.reload();
+    } else {
+      alert(data.error || "Could not delete selected groups.");
+      deleteSelectedBtn.disabled = false;
+      keepAllSelectedBtn.disabled = false;
+      if (resolveSelectedBtn) resolveSelectedBtn.disabled = false;
+    }
+  });
+
+  keepAllSelectedBtn.addEventListener("click", async () => {
+    const ids = Array.from(selected).map(Number);
+    if (!ids.length) return;
+    if (!confirm(`Mark all ${ids.length} selected group(s) as not duplicates? Nothing is deleted -- every file in each group is kept.`)) return;
+    keepAllSelectedBtn.disabled = true;
+    deleteSelectedBtn.disabled = true;
+    if (resolveSelectedBtn) resolveSelectedBtn.disabled = true;
+    const data = await postJSON("/duplicates/keep_all_selected", { group_ids: ids });
+    if (data.ok) {
+      window.location.reload();
+    } else {
+      alert(data.error || "Could not update selected groups.");
+      keepAllSelectedBtn.disabled = false;
+      deleteSelectedBtn.disabled = false;
+      if (resolveSelectedBtn) resolveSelectedBtn.disabled = false;
+    }
+  });
+}
+</script>
+{% endblock %}

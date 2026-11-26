@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}{{ person_name }}{% endblock %}
+{% block content %}
+<div class="filter-bar">
+  <a href="{{ url_for('faces_overview') }}"><button class="ghost">&larr; All faces</button></a>
+</div>
+<h1 id="personName">{{ person_name }}</h1>
+<p class="muted">{{ files | length }} photos &middot; <a href="#" id="renameBtn">Rename</a></p>
+
+<p class="muted">Tap &#9733; on a photo to use that face as this person's thumbnail on the Faces page. Tap &#10005; to remove a wrong tag.</p>
+<div class="grid" id="grid">
+  {% for f in files %}
+  <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
+    <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy" alt="Photo of {{ person_name }}{% if f.capture_datetime %}, {{ f.capture_datetime[:10] }}{% endif %}">
+    <button class="check cover-btn" data-face-id="{{ f.face_id }}" title="Use as thumbnail" style="left:6px;right:auto;background:rgba(0,0,0,0.55);border:2px solid #fff;">&#9733;</button>
+    <button class="check untag-btn" title="Not {{ person_name }} -- remove this tag" style="background:rgba(0,0,0,0.55);border:2px solid #fff;">&#10005;</button>
+    <div class="meta">{{ f.capture_datetime[:10] if f.capture_datetime else '' }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const fileIds = {{ files | map(attribute='id') | list | tojson }};
+const fileNames = {{ files | map(attribute='renamed_filename') | list | tojson }};
+const grid = document.getElementById("grid");
+const personNameEl = document.getElementById("personName");
+
+grid.addEventListener("click", async (e) => {
+  const untagBtn = e.target.closest(".untag-btn");
+  if (untagBtn) {
+    e.stopPropagation();
+    const tile = untagBtn.closest(".tile");
+    const id = Number(tile.dataset.fileId);
+    const data = await postJSON(`/faces/person/${encodeURIComponent(personNameEl.textContent)}/untag_file`, { file_id: id });
+    if (data.ok) {
+      const i = fileIds.indexOf(id);
+      if (i !== -1) { fileIds.splice(i, 1); fileNames.splice(i, 1); }
+      tile.remove();
+    } else alert(data.error || "Could not remove that tag.");
+    return;
+  }
+  const coverBtn = e.target.closest(".cover-btn");
+  if (coverBtn) {
+    e.stopPropagation();
+    const faceId = Number(coverBtn.dataset.faceId);
+    const data = await postJSON(`/faces/person/${encodeURIComponent(personNameEl.textContent)}/set_cover`, { face_id: faceId });
+    if (data.ok) {
+      coverBtn.textContent = "★✓";
+      setTimeout(() => (coverBtn.innerHTML = "&#9733;"), 1200);
+    }
+    return;
+  }
+  const tile = e.target.closest(".tile");
+  if (!tile || !window.Lightbox) return;
+  const id = Number(tile.dataset.fileId);
+  Lightbox.open(fileIds, fileIds.indexOf(id), "photo", {
+    names: fileNames,
+    // Same as the album page: take a deleted photo out of this page too,
+    // so it can't be reopened as a broken image.
+    onDelete: (deletedId) => {
+      const i = fileIds.indexOf(deletedId);
+      if (i !== -1) {
+        fileIds.splice(i, 1);
+        fileNames.splice(i, 1);
+      }
+      document.querySelectorAll(`.tile[data-file-id="${deletedId}"]`).forEach((t) => t.remove());
+    },
+  });
+});
+
+document.getElementById("renameBtn").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const current = personNameEl.textContent;
+  const proposed = prompt("Rename this person:", current);
+  if (!proposed || proposed.trim() === "" || proposed === current) return;
+  const data = await postJSON(`/faces/person/${encodeURIComponent(current)}/rename`, { name: proposed });
+  if (data.ok) {
+    window.location = `/faces/person/${encodeURIComponent(data.name)}`;
+  } else {
+    alert(data.error || "Could not rename.");
+  }
+});
+</script>
+{% endblock %}

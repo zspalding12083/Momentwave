@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Faces{% endblock %}
+{% block content %}
+<h1>Faces</h1>
+<p class="muted">
+  Names already found embedded in photos (old Picasa/Windows Photo Gallery tags) are listed automatically.
+  New faces the model finds are grouped into clusters below -- give a cluster a name to tag everyone in it at
+  once, or mark it "Not a person to track" for background/incidental people. Naming a cluster writes the name
+  into each photo's own metadata for future use in other software too.
+  {% if pending_detection %}<br><strong>{{ pending_detection }}</strong> photos still need face detection -- more clusters will appear as that finishes.{% endif %}
+</p>
+
+<div class="filter-bar">
+  <button class="ghost" id="selectModeBtn">Select to merge duplicates</button>
+</div>
+
+<h2>People</h2>
+{% if not people %}
+<p class="muted">No named people yet.</p>
+{% endif %}
+<div class="grid" id="peopleGrid">
+  {% for p in people %}
+  <div class="tile" data-person-name="{{ p.person_name }}">
+    <a class="rowlink" href="{{ url_for('faces_person_detail', name=p.person_name) }}">
+      <img src="{{ url_for('face_thumb', face_id=p.sample_face_id) }}" loading="lazy" alt="">
+      <div class="meta">{{ p.person_name }} &middot; {{ p.c }} photo{{ 's' if p.c != 1 else '' }}</div>
+    </a>
+    <div class="check select-check" hidden>&#10003;</div>
+  </div>
+  {% endfor %}
+</div>
+
+<h2>Unnamed clusters ({{ clusters | length }})</h2>
+<p class="muted">
+  These are groups of faces the model thinks are the same person. Largest/most-photographed groups first.
+  {% if singleton_count %}<button class="ghost" id="ignoreSingletonsBtn">Ignore {{ singleton_count }} one-off face(s)</button>{% endif %}
+</p>
+
+<div class="grid" id="clusterGrid">
+  {% for c in clusters %}
+  {% set samples = cluster_samples.get(c.cluster_id, [{"id": c.sample_face_id, "year": None}]) %}
+  <div class="tile" data-cluster-id="{{ c.cluster_id }}" tabindex="0" role="button" aria-label="Unidentified face cluster, {{ c.c }} faces">
+    {% if samples | length > 1 %}
+    <div class="cluster-thumb-grid">
+      {% for s in samples %}
+      <div class="cluster-thumb-cell">
+        <img src="{{ url_for('face_thumb', face_id=s.id) }}" loading="lazy" alt="">
+        {% if s.file_id %}<button class="check sample-view-btn" data-view-file-id="{{ s.file_id }}" title="View full photo">&#128269;</button>{% endif %}
+        {% if s.year %}<span class="cluster-thumb-year">{{ s.year }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="cluster-thumb-cell" style="width:100%;height:100%;">
+      <img src="{{ url_for('face_thumb', face_id=samples[0].id) }}" loading="lazy" alt="Unidentified face, part of a group of {{ c.c }}">
+      {% if samples[0].file_id %}<button class="check sample-view-btn" data-view-file-id="{{ samples[0].file_id }}" title="View full photo">&#128269;</button>{% endif %}
+      {% if samples[0].year %}<span class="cluster-thumb-year">{{ samples[0].year }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="meta">{{ c.c }} face{{ 's' if c.c != 1 else '' }}</div>
+    <div class="check select-check" hidden>&#10003;</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="actionbar" id="nameBar" hidden>
+  <input type="text" id="nameInput" placeholder="Name this person..." list="knownNames" autocomplete="off" style="flex:1; max-width:300px; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+  <datalist id="knownNames">
+    {% for p in people %}<option value="{{ p.person_name }}">{% endfor %}
+  </datalist>
+  <button class="primary" id="confirmNameBtn">Save name</button>
+  <button class="danger" id="ignoreClusterBtn">Not a person to track</button>
+  <button class="ghost" id="cancelNameBtn">Cancel</button>
+</div>
+
+<div class="actionbar" id="mergeBar" hidden>
+  <span class="muted" id="mergeCount"></span>
+  <button class="ghost" id="cancelMergeBtn">Cancel</button>
+  <button class="primary" id="confirmMergeBtn">Merge selected</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const peopleGrid = document.getElementById("peopleGrid");
+const clusterGrid = document.getElementById("clusterGrid");
+const nameBar = document.getElementById("nameBar");
+const nameInput = document.getElementById("nameInput");
+let activeClusterId = null;
+let activeTile = null;
+
+let selectMode = false;
+const selectedPeople = new Set();
+const selectedClusters = new Set();
+const selectModeBtn = document.getElementById("selectModeBtn");
+const mergeBar = document.getElementById("mergeBar");
+const mergeCount = document.getElementById("mergeCount");
+
+function updateMergeBar() {
+  const n = selectedPeople.size + selectedClusters.size;
+  mergeCount.textContent = `${n} selected`;
+  document.getElementById("confirmMergeBtn").disabled = n < 2;
+}
+
+function setSelectMode(on) {
+  selectMode = on;
+  selectModeBtn.textContent = on ? "Cancel select" : "Select to merge duplicates";
+  document.querySelectorAll("#peopleGrid .select-check, #clusterGrid .select-check").forEach((el) => (el.hidden = !on));
+  mergeBar.hidden = !on;
+  if (!on) {
+    selectedPeople.clear();
+    selectedClusters.clear();
+    document.querySelectorAll(".tile.selected").forEach((t) => t.classList.remove("selected"));
+  }
+  updateMergeBar();
+}
+
+selectModeBtn.addEventListener("click", () => setSelectMode(!selectMode));
+document.getElementById("cancelMergeBtn").addEventListener("click", () => setSelectMode(false));
+
+peopleGrid.addEventListener("click", (e) => {
+  if (!selectMode) return;
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  e.preventDefault();
+  const name = tile.dataset.personName;
+  if (selectedPeople.has(name)) {
+    selectedPeople.delete(name);
+    tile.classList.remove("selected");
+  } else {
+    selectedPeople.add(name);
+    tile.classList.add("selected");
+  }
+  updateMergeBar();
+});
+
+clusterGrid.addEventListener("click", (e) => {
+  const viewBtn = e.target.closest(".sample-view-btn");
+  if (viewBtn) {
+    e.stopPropagation();
+    if (window.Lightbox) {
+      const fileId = Number(viewBtn.dataset.viewFileId);
+      Lightbox.open([fileId], 0, "photo", {});
+    }
+    return;
+  }
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  if (selectMode) {
+    const cid = tile.dataset.clusterId;
+    if (selectedClusters.has(cid)) {
+      selectedClusters.delete(cid);
+      tile.classList.remove("selected");
+    } else {
+      selectedClusters.add(cid);
+      tile.classList.add("selected");
+    }
+    updateMergeBar();
+    return;
+  }
+  activeClusterId = tile.dataset.clusterId;
+  activeTile = tile;
+  nameBar.hidden = false;
+  nameInput.value = "";
+  nameInput.focus();
+});
+
+document.getElementById("confirmMergeBtn").addEventListener("click", async () => {
+  const names = Array.from(selectedPeople);
+  const clusters = Array.from(selectedClusters);
+  let targetName = names[0] || null;
+  if (names.length > 1) {
+    targetName = prompt(`These are all the same person -- which name should be kept?`, names[0]);
+    if (!targetName) return;
+  } else if (names.length === 0 && clusters.length >= 2) {
+    targetName = prompt("Merging unnamed clusters -- name this person now, or leave blank to merge without naming yet:", "");
+  }
+  const data = await postJSON("/faces/merge", { cluster_ids: clusters, person_names: names, target_name: targetName });
+  if (data.ok) {
+    window.location.reload();
+  }
+});
+
+document.getElementById("cancelNameBtn").addEventListener("click", () => {
+  nameBar.hidden = true;
+  activeClusterId = null;
+});
+
+const confirmNameBtn = document.getElementById("confirmNameBtn");
+confirmNameBtn.addEventListener("click", async () => {
+  const name = nameInput.value.trim();
+  if (!name || !activeClusterId) return;
+  // Naming a large cluster writes metadata into every one of its photos,
+  // one at a time -- for a few hundred faces that's not instant. Without
+  // this, the button just sits there with no feedback, which reads as
+  // "did nothing" and invites clicking it again mid-request.
+  confirmNameBtn.disabled = true;
+  const originalLabel = confirmNameBtn.textContent;
+  confirmNameBtn.textContent = "Saving...";
+  try {
+    const data = await postJSON(`/faces/cluster/${activeClusterId}/name`, { name });
+    if (data.ok) {
+      if (activeTile) activeTile.remove();
+      nameBar.hidden = true;
+      window.location.reload();
+    } else {
+      alert(data.error || "Could not save that name.");
+    }
+  } finally {
+    confirmNameBtn.disabled = false;
+    confirmNameBtn.textContent = originalLabel;
+  }
+});
+
+document.getElementById("ignoreClusterBtn").addEventListener("click", async () => {
+  if (!activeClusterId) return;
+  const data = await postJSON(`/faces/cluster/${activeClusterId}/ignore`, {});
+  if (data.ok) {
+    if (activeTile) activeTile.remove();
+    nameBar.hidden = true;
+  }
+});
+
+const ignoreSingletonsBtn = document.getElementById("ignoreSingletonsBtn");
+if (ignoreSingletonsBtn) {
+  ignoreSingletonsBtn.addEventListener("click", async () => {
+    if (!confirm("Mark all one-off faces as not worth tracking? This can't easily be undone.")) return;
+    await postJSON("/faces/singletons/ignore_all", {});
+    window.location.reload();
+  });
+}
+</script>
+{% endblock %}

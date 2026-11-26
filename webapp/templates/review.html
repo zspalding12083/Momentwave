@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Review: {{ category }}{% endblock %}
+{% block content %}
+<h1>Review: {{ category.replace('_',' ') }}</h1>
+
+<div class="filter-bar">
+  {% for cat in ['meme','text_only','medical'] %}
+    <a href="{{ url_for('review_category', category=cat) }}"><button class="{{ 'primary' if cat==category else 'ghost' }}">{{ cat.replace('_',' ') }}</button></a>
+  {% endfor %}
+  <a href="{{ url_for('rotation_review') }}"><button class="ghost">sideways photos</button></a>
+</div>
+<form method="get" class="filter-bar">
+  <label class="muted">Min confidence</label>
+  <select name="min_score" onchange="this.form.submit()">
+    {% for v in [0.9, 0.8, 0.7, 0.5, 0.3] %}
+    <option value="{{ v }}" {{ 'selected' if min_score==v else '' }}>{{ v }}</option>
+    {% endfor %}
+  </select>
+</form>
+
+<p class="muted">These are model guesses ("possible", not certain) -- review before bulk-deleting. Use "Not a match" for ones that don't actually belong here so they stop showing up.</p>
+
+{% if not rows %}
+<p class="muted">Nothing above this confidence threshold. Try lowering it, or the classification pass may still be running.</p>
+{% endif %}
+
+<div class="grid" id="grid">
+  {% for r in rows %}
+  <div class="tile" data-file-id="{{ r.file_id }}" tabindex="0" role="button">
+    <img src="{{ url_for('thumbnail', file_id=r.file_id) }}" loading="lazy">
+    <button class="check view-btn" data-view-id="{{ r.file_id }}" style="left:6px;right:auto;background:rgba(0,0,0,0.55);border:2px solid #fff;">&#128269;</button>
+    <div class="check">&#10003;</div>
+    <div class="meta">{{ '%.0f'|format(r.score*100) }}% &middot; {{ r.size_bytes | human_size }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="actionbar">
+  <button class="ghost" id="selectAllBtn">Select all</button>
+  <button class="ghost" id="ignoreBtn" disabled>Not a match</button>
+  <button class="primary" id="keepBtn" disabled>Keep selected</button>
+  <button class="danger" id="deleteBtn" disabled>Delete selected</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const grid = document.getElementById("grid");
+const controller = initSelectableGrid(grid);
+const keepBtn = document.getElementById("keepBtn");
+const deleteBtn = document.getElementById("deleteBtn");
+const ignoreBtn = document.getElementById("ignoreBtn");
+let reviewIds = {{ rows | map(attribute='file_id') | list | tojson }};
+let reviewNames = {{ rows | map(attribute='renamed_filename') | list | tojson }};
+
+// Removes a deleted file from this page's own grid/arrays without
+// reloading -- the Lightbox already advances to the next photo on its own
+// after a delete (see doDelete() in app.js), so reloading here just threw
+// that away and dumped the user back on the list instead of letting them
+// keep going through the queue with the Delete key.
+function removeFromReviewGrid(id) {
+  const idx = reviewIds.indexOf(id);
+  if (idx !== -1) {
+    reviewIds.splice(idx, 1);
+    reviewNames.splice(idx, 1);
+  }
+  const tile = grid.querySelector(`.tile[data-file-id="${id}"]`);
+  if (tile) tile.remove();
+}
+
+grid.querySelectorAll(".view-btn").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!window.Lightbox) return;
+    const id = Number(btn.dataset.viewId);
+    Lightbox.open(reviewIds, reviewIds.indexOf(id), "photo", {
+      names: reviewNames,
+      onDelete: (deletedId) => removeFromReviewGrid(deletedId),
+    });
+  });
+});
+
+document.addEventListener("selection-changed", (e) => {
+  const n = e.detail.count;
+  keepBtn.disabled = n === 0;
+  deleteBtn.disabled = n === 0;
+  ignoreBtn.disabled = n === 0;
+});
+
+document.getElementById("selectAllBtn").addEventListener("click", () => controller.selectAll());
+
+keepBtn.addEventListener("click", async () => {
+  const ids = controller.getSelected();
+  await postJSON("{{ url_for('review_bulk', category=category) }}", { keep_file_ids: ids });
+  window.location.reload();
+});
+
+ignoreBtn.addEventListener("click", async () => {
+  const ids = controller.getSelected();
+  await postJSON("{{ url_for('review_bulk', category=category) }}", { ignore_file_ids: ids });
+  window.location.reload();
+});
+
+deleteBtn.addEventListener("click", async () => {
+  const ids = controller.getSelected();
+  if (!confirm(`Delete ${ids.length} selected file(s)?`)) return;
+  await postJSON("{{ url_for('review_bulk', category=category) }}", { delete_file_ids: ids });
+  window.location.reload();
+});
+</script>
+{% endblock %}
