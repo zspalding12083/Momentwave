@@ -1945,16 +1945,22 @@ def _share_url(token: str) -> str:
 def file_share(file_id):
     conn = get_db()
     if request.method == "GET":
-        token = share_ops.active_token(conn, file_id)
-        return jsonify({"ok": True, "shared": bool(token), "url": _share_url(token) if token else None})
+        share = share_ops.active_share(conn, file_id)
+        return jsonify({"ok": True, "shared": bool(share), "url": _share_url(share["token"]) if share else None,
+                        "expires": share_ops.expires_label(share["expires_at"]) if share else None})
     row = conn.execute("SELECT status FROM files WHERE id=?", (file_id,)).fetchone()
     if not row or row["status"] not in DONE_STATUSES:
         return jsonify({"ok": False, "error": "file not found"}), 404
+    expiry = (request.get_json(silent=True) or {}).get("expires") or share_ops.DEFAULT_EXPIRY
+    if expiry not in share_ops.EXPIRY_CHOICES:
+        return jsonify({"ok": False, "error": "unknown expiry choice"}), 400
     existing = share_ops.active_token(conn, file_id)
-    token = share_ops.create_share(conn, file_id, (g.current_user or {}).get("username"))
+    token = share_ops.create_share(conn, file_id, (g.current_user or {}).get("username"), expiry)
+    share = share_ops.active_share(conn, file_id)
+    label = share_ops.expires_label(share["expires_at"])
     if not existing:
-        activity.log(conn, "share_link", file_id, detail="no-login share link made")
-    return jsonify({"ok": True, "shared": True, "url": _share_url(token)})
+        activity.log(conn, "share_link", file_id, detail=f"no-login share link made, expires {label}")
+    return jsonify({"ok": True, "shared": True, "url": _share_url(token), "expires": label})
 
 
 @app.route("/files/<int:file_id>/unshare", methods=["POST"])
@@ -1969,7 +1975,9 @@ def file_unshare(file_id):
 @app.route("/shares")
 def shares_view():
     conn = get_db()
-    return render_template("shares.html", rows=share_ops.list_active(conn), host=request.host_url.rstrip("/"))
+    share_ops.prune_clean_copies(conn)
+    return render_template("shares.html", rows=share_ops.list_active(conn), host=request.host_url.rstrip("/"),
+                           expires_label=share_ops.expires_label)
 
 
 @app.route("/shares/<token>/stop", methods=["POST"])

@@ -328,6 +328,39 @@ window.Lightbox = (() => {
     });
   }
 
+  // Resolves to the picked expiry ("1d", "7d", "30d", "never"), or null if cancelled.
+  function chooseShareExpiry() {
+    const dlg = document.getElementById("shareDialog");
+    if (!dlg) return Promise.resolve("30d");
+    const select = document.getElementById("shareDialogExpiry");
+    const ok = document.getElementById("shareDialogConfirm");
+    const cancel = document.getElementById("shareDialogCancel");
+    return new Promise((resolve) => {
+      const done = (value) => {
+        dlg.hidden = true;
+        ok.removeEventListener("click", onOk);
+        cancel.removeEventListener("click", onCancel);
+        dlg.removeEventListener("click", onBackdrop);
+        dlg.removeEventListener("keydown", onKey);
+        resolve(value);
+      };
+      const onOk = () => done(select.value);
+      const onCancel = () => done(null);
+      const onBackdrop = (e) => { if (e.target === dlg) done(null); };
+      const onKey = (e) => {
+        e.stopPropagation();  // keep the viewer's shortcuts (arrows, Delete...) away from the dialog
+        if (e.key === "Escape") done(null);
+        if (e.key === "Enter") done(select.value);
+      };
+      ok.addEventListener("click", onOk);
+      cancel.addEventListener("click", onCancel);
+      dlg.addEventListener("click", onBackdrop);
+      dlg.addEventListener("keydown", onKey);
+      dlg.hidden = false;
+      select.focus();
+    });
+  }
+
   const linkBtn = document.getElementById("lbLinkBtn");
   const shareBtn = document.getElementById("lbShareBtn");
   function flash(btn, text) {
@@ -350,8 +383,9 @@ window.Lightbox = (() => {
       try {
         const status = await (await fetch(`/files/${id}/share`)).json();
         if (status.shared) {
+          const until = status.expires === "never" ? "it never expires" : `it expires ${status.expires}`;
           const choice = window.prompt(
-            "This photo already has a no-login link (copy it below).\nType OFF and press OK to turn the link off.",
+            `This photo already has a no-login link (copy it below; ${until}).\nType OFF and press OK to turn the link off.`,
             status.url);
           if (choice !== null && choice.trim().toUpperCase() === "OFF") {
             await postJSON(`/files/${id}/unshare`, {});
@@ -359,7 +393,9 @@ window.Lightbox = (() => {
           }
           return;
         }
-        const res = await postJSON(`/files/${id}/share`, {});
+        const expires = await chooseShareExpiry();
+        if (!expires) return;
+        const res = await postJSON(`/files/${id}/share`, { expires });
         const ok = await copyText(res.url);
         if (ok) flash(shareBtn, "Link copied");
       } catch (e) {

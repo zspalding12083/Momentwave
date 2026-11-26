@@ -94,6 +94,25 @@
     </div>
   </div>
 
+  <div id="shareDialog" hidden>
+    <div class="move-dialog-card">
+      <h3>Share without login</h3>
+      <p class="muted" style="margin:0">Anyone with the link can open this one photo or video. They get a copy without
+        its location, face names or camera details.</p>
+      <label class="muted" for="shareDialogExpiry">Link stops working after</label>
+      <select id="shareDialogExpiry">
+        <option value="1d">1 day</option>
+        <option value="7d">1 week</option>
+        <option value="30d" selected>30 days</option>
+        <option value="never">Never (until you turn it off)</option>
+      </select>
+      <div class="move-dialog-actions">
+        <button class="ghost" id="shareDialogCancel">Cancel</button>
+        <button class="primary" id="shareDialogConfirm">Make link &amp; copy</button>
+      </div>
+    </div>
+  </div>
+
   <script src="{{ url_for('static', filename='app.js') }}?v={{ static_version }}"></script>
   {% block scripts %}{% endblock %}
 </body>

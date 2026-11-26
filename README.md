@@ -51,7 +51,8 @@ box on the home network.
 - **Viewer.** A full-screen lightbox with zoom, video playback, rotate, delete, face boxes,
   "On this day" and permalinks.
 - **Share links.** One photo or video can be shared with someone who has no account. They get a
-  cleaned copy with GPS, names and camera details stripped. You can stop a link at any time.
+  cleaned copy with GPS, names and camera details stripped. Links expire after 1 day, 1 week, 30 days
+  (the default) or never, and you can stop one at any time.
 - **Accounts.** Family logins, with admins and members. Every change is written to an Activity log,
   and deleted files go to a Trash you can restore from.
 
@@ -78,8 +79,8 @@ Screenshots use a demo library of scenery photos with made-up dates and public-l
   your other devices.
 - Only admins can empty the Trash (permanent delete), start a rescan, or resolve every duplicate at
   once.
-- Share links serve a metadata-stripped copy, never the original. If a copy can't be cleaned, the
-  link shows nothing.
+- Share links serve a metadata-stripped copy, never the original, and expire (after 30 days unless
+  you pick otherwise). If a copy can't be cleaned, the link shows nothing.
 - See [docs/SECURITY.md](docs/SECURITY.md) for the security review and how to put Momentwave on the
   internet safely.
 

@@ -2,7 +2,8 @@
 {% block title %}Shared links{% endblock %}
 {% block content %}
 <h1>Shared links</h1>
-<p class="muted">These open without logging in, for anyone on the home network who has the link. Turning one off stops it for good.</p>
+<p class="muted">These open without logging in, for anyone on the home network who has the link. A link stops working
+  when it expires; turning one off stops it for good.</p>
 {% if not rows %}
 <p class="muted">Nothing is shared right now. Open a photo and press <b>Share</b> to make a link.</p>
 {% else %}
@@ -13,6 +14,7 @@
     <div class="muted" style="font-size:12px; padding:4px 6px; line-height:1.4">
       {{ r.album or "No album" }}<br>
       {{ (r.capture_datetime or "")[:10] }} &middot; {{ r.views }} view{{ "" if r.views == 1 else "s" }}<br>
+      {% if r.expires_at %}Expires {{ expires_label(r.expires_at) }}{% else %}Never expires{% endif %}<br>
       <button class="ghost share-copy" data-url="{{ host }}{{ url_for('share_view', token=r.token) }}">Copy link</button>
       <button class="danger share-stop">Turn off</button>
     </div>
