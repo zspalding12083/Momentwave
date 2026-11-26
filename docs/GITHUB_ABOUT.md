@@ -10,5 +10,5 @@ self-hosted, photo-library, photo-management, video-library, family-photos, dedu
 face-recognition, exif, gps, clip, flask, python, sqlite, local-first, privacy, homelab
 
 With the GitHub CLI:
-    gh repo edit zspalding12083/momentwave --description "<description above>" \
+    gh repo edit zspalding12083/Momentwave --description "<description above>" \
       --add-topic self-hosted,photo-library,photo-management,video-library,family-photos,deduplication,face-recognition,exif,gps,clip,flask,python,sqlite,local-first,privacy,homelab

@@ -84,7 +84,7 @@ box with enough disk for your library should work.
 
 ```bash
 sudo apt install python3 python3-pip python3-venv libimage-exiftool-perl ffmpeg sqlite3
-git clone https://github.com/zspalding12083/momentwave.git
+git clone https://github.com/zspalding12083/Momentwave.git
 cd momentwave
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
