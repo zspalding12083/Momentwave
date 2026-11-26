@@ -55,10 +55,16 @@ box on the home network.
 - **Accounts.** Family logins, with admins and members. Every change is written to an Activity log,
   and deleted files go to a Trash you can restore from.
 
-| | |
-|---|---|
-| ![Viewer with map](docs/screenshots/viewer.jpg) | ![Description search](docs/screenshots/search.jpg) |
-| ![Dashboard](docs/screenshots/dashboard.jpg) | ![Duplicates](docs/screenshots/duplicates.jpg) |
+<table>
+  <tr>
+    <td><img src="docs/screenshots/viewer.jpg" alt="Viewer with map"></td>
+    <td><img src="docs/screenshots/search.jpg" alt="Description search"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/dashboard.jpg" alt="Dashboard"></td>
+    <td><img src="docs/screenshots/duplicates.jpg" alt="Duplicates"></td>
+  </tr>
+</table>
 
 Screenshots use a demo library of scenery photos with made-up dates and public-landmark locations.
 
