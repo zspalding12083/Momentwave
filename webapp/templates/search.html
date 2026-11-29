@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Search{% endblock %}
 {% block content %}
+{% import "_tile_badges.html" as badges %}
 <h1>Search</h1>
 
 <form method="get" id="searchForm">
@@ -10,6 +11,16 @@
     <button type="button" class="{{ 'primary' if media_type=='video' else 'ghost' }}" data-media="video">Videos</button>
   </div>
   <input type="hidden" name="media_type" id="mediaTypeInput" value="{{ media_type }}">
+  <div class="filter-bar">
+    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+      <input type="checkbox" name="short" value="1" id="shortInput" {{ 'checked' if short }}>
+      Short clips only (videos under {{ short_max }}s)
+    </label>
+    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+      <input type="checkbox" name="nogps" value="1" {{ 'checked' if no_gps }}>
+      No GPS location only
+    </label>
+  </div>
 
   <div class="filter-bar" style="flex-wrap:wrap">
     <label class="muted" for="personInput" style="width:100%">People (adds together -- finds photos with all of them)</label>
@@ -54,14 +65,15 @@
   {% for f in results %}
   <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
     <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy">
-    <div class="meta">{{ f.capture_datetime[:10] if f.capture_datetime else '' }}</div>
+    {{ badges.no_gps(f) }}
+    <div class="meta">{{ f.capture_datetime[:10] if f.capture_datetime else '' }} {{ badges.duration(f) }}</div>
   </div>
   {% endfor %}
 </div>
 
 <div class="filter-bar">
-  {% if page > 1 %}<a href="{{ url_for('search_view', media_type=media_type, people=people|join(','), place=place, event=event_q, description=description, sort=sort, page=page-1) }}"><button class="ghost">&larr; Previous</button></a>{% endif %}
-  {% if has_more %}<a href="{{ url_for('search_view', media_type=media_type, people=people|join(','), place=place, event=event_q, description=description, sort=sort, page=page+1) }}"><button class="ghost">Next &rarr;</button></a>{% endif %}
+  {% if page > 1 %}<a href="{{ url_for('search_view', media_type=media_type, people=people|join(','), place=place, event=event_q, description=description, sort=sort, short='1' if short else None, nogps='1' if no_gps else None, page=page-1) }}"><button class="ghost">&larr; Previous</button></a>{% endif %}
+  {% if has_more %}<a href="{{ url_for('search_view', media_type=media_type, people=people|join(','), place=place, event=event_q, description=description, sort=sort, short='1' if short else None, nogps='1' if no_gps else None, page=page+1) }}"><button class="ghost">Next &rarr;</button></a>{% endif %}
 </div>
 {% else %}
 <p class="muted">Pick at least one person, place, event, or description to search.</p>
@@ -74,6 +86,8 @@ const mediaTypeInput = document.getElementById("mediaTypeInput");
 document.querySelectorAll("[data-media]").forEach((btn) => {
   btn.addEventListener("click", () => {
     mediaTypeInput.value = btn.dataset.media;
+    // Short clips are videos only -- picking All/Photos turns the filter off.
+    if (btn.dataset.media !== "video") document.getElementById("shortInput").checked = false;
     document.getElementById("searchForm").requestSubmit();
   });
 });

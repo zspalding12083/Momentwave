@@ -204,7 +204,7 @@ window.Lightbox = (() => {
       const displayName = meta.filename || baseName;
       const parts = [displayName, meta.taken, meta.album, meta.size].filter(Boolean);
       filenameEl.textContent = parts.join(" · ");
-      facesEl.textContent = meta.names.join(", ");
+      showNames(id, meta.names);
       showMap(meta.gps);
     });
     const cacheBust = `?t=${Date.now()}`;
@@ -533,7 +533,51 @@ window.Lightbox = (() => {
   function refreshFaceNames(id) {
     fileMetaCache.delete(id);
     loadFileMeta(id).then((meta) => {
-      if (ids[idx] === id) facesEl.textContent = meta.names.join(", ");
+      if (ids[idx] === id) showNames(id, meta.names);
+    });
+  }
+
+  // The names line. Photos list names as plain text (they're edited through
+  // the face boxes); a video has no face boxes, so each name gets its own
+  // x button to take that person off the video.
+  function showNames(id, list) {
+    facesEl.textContent = "";
+    if (mediaType !== "video") {
+      facesEl.textContent = list.join(", ");
+      return;
+    }
+    for (const n of list) {
+      const chip = document.createElement("span");
+      chip.className = "lb-name-chip";
+      chip.textContent = n + " ";
+      const x = document.createElement("button");
+      x.type = "button";
+      x.textContent = "×";
+      x.title = `Remove ${n} from this video`;
+      x.setAttribute("aria-label", x.title);
+      x.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (!confirm(`Remove ${n} from this video?`)) return;
+        const data = await postJSON(`/faces/person/${encodeURIComponent(n)}/untag_file`, { file_id: id });
+        if (data.ok) refreshFaceNames(id);
+        else alert(data.error || "Could not remove that name.");
+      });
+      chip.appendChild(x);
+      facesEl.appendChild(chip);
+    }
+  }
+
+  // Videos have no face boxes: "+ Tag person" just records that someone is
+  // in it (stored as a whole-frame face, which is what people search reads).
+  const tagPersonBtn = document.getElementById("lbTagPersonBtn");
+  if (tagPersonBtn) {
+    tagPersonBtn.addEventListener("click", () => {
+      const id = ids[idx];
+      openNamePopupFor(tagPersonBtn, "", async (name) => {
+        const data = await postJSON(`/files/${id}/faces/add`, { name, x: 0, y: 0, w: 1, h: 1 });
+        if (data.ok) refreshFaceNames(id);
+        else alert(data.error || "Could not tag that person.");
+      });
     });
   }
 
@@ -667,6 +711,10 @@ window.Lightbox = (() => {
     // Clear now, not once the next image loads -- until then the previous
     // photo's boxes stayed tappable over it.
     facesOverlay.innerHTML = "";
+    const isVideo = mediaType === "video";
+    facesBtn.hidden = isVideo;
+    addFaceBtn.hidden = isVideo || !overlayVisible;
+    if (tagPersonBtn) tagPersonBtn.hidden = !isVideo;
     if (overlayVisible) {
       if (mediaType === "photo") {
         img.addEventListener("load", loadFaceBoxes, { once: true });

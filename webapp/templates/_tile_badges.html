@@ -1,0 +1,20 @@
+{# Small overlays shared by every thumbnail grid. Import with
+   {% import "_tile_badges.html" as badges %}. #}
+
+{# Video length, bottom-right inside .meta. Under 10s shows tenths --
+   rounding would show a 2.6s clip as "0:03" inside the under-3s filter. #}
+{% macro duration(f) -%}
+{%- if f.media_type == 'video' and f.duration_seconds is not none -%}
+{%- set d = f.duration_seconds|round|int -%}
+<span class="duration">&#9654; {% if f.duration_seconds < 10 %}{{ '%.1f'|format(f.duration_seconds) }}s{% else %}{{ d // 60 }}:{{ '%02d'|format(d % 60) }}{% endif %}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# Top-left marker on a photo or video with no GPS coordinates. #}
+{% macro no_gps(f) -%}
+{%- if f.media_type in ('photo', 'video') and f.gps_lat is none -%}
+<span class="no-gps" title="No GPS location" aria-label="No GPS location">
+  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9" r="2.5" fill="currentColor"/><line x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2.4"/></svg>
+</span>
+{%- endif -%}
+{%- endmacro %}

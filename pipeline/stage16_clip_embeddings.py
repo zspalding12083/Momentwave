@@ -1,7 +1,10 @@
 """Stage 16: CLIP image embeddings for open-vocabulary "search by
 description" (e.g. "swim suits", "coupons") -- content no fixed category
 covers. Runs entirely locally (no cloud API) using an already-cached
-open_clip checkpoint. One embedding per live photo, stored as a normalized
+open_clip checkpoint. One embedding per live photo -- and per live video,
+taken from its poster frame (the same cached thumbnail the web app shows,
+generated here with ffmpeg if it doesn't exist yet), so description search
+covers videos too, at least as far as that one frame goes. Stored as a normalized
 float32 vector; matched at search time by embedding the query text with the
 same model and ranking by cosine similarity (a plain dot product, since
 both sides are pre-normalized).
@@ -44,9 +47,15 @@ EMBED_DIM = 512
 _FAILED_SENTINEL = np.zeros(EMBED_DIM, dtype="float32").tobytes()
 
 
-def _load_and_preprocess(path_and_id, preprocess):
-    path, file_id = path_and_id
+def _load_and_preprocess(job, preprocess):
+    path, file_id, media_type, duration = job
     try:
+        if media_type == "video":
+            from webapp import thumbnails
+            thumb = thumbnails.ensure_video_thumbnail(file_id, path, duration)
+            if thumb is None:
+                return file_id, None
+            path = str(thumb)
         from PIL import Image, ImageFile
         ImageFile.LOAD_TRUNCATED_IMAGES = True
         with Image.open(path) as img:
@@ -78,17 +87,18 @@ def main():
                     if lim <= 0:
                         break
                     rows = conn.execute(
-                        "SELECT f.id, f.current_path FROM files f "
+                        "SELECT f.id, f.media_type, f.duration_seconds, "
+                        "       COALESCE(f.conversion_output_path, f.current_path) AS path FROM files f "
                         "LEFT JOIN clip_embeddings ce ON ce.file_id = f.id "
-                        "WHERE f.media_type='photo' AND f.status IN ('moved','converted','remuxed','skipped_ok') "
-                        "AND ce.file_id IS NULL AND f.current_path IS NOT NULL "
+                        "WHERE f.media_type IN ('photo','video') AND f.status IN ('moved','converted','remuxed','skipped_ok') "
+                        "AND ce.file_id IS NULL AND COALESCE(f.conversion_output_path, f.current_path) IS NOT NULL "
                         "LIMIT ?",
                         (lim,),
                     ).fetchall()
                     if not rows:
                         break
 
-                    jobs = [(r["current_path"], r["id"]) for r in rows]
+                    jobs = [(r["path"], r["id"], r["media_type"], r["duration_seconds"]) for r in rows]
                     results = list(pool.map(lambda j: _load_and_preprocess(j, preprocess), jobs))
                     valid = [(fid, t) for fid, t in results if t is not None]
                     failed = [fid for fid, t in results if t is None]
@@ -120,10 +130,10 @@ def main():
                     total_done += len(rows)
                     db.stage_progress(conn, STAGE_NAME, total_done)
                     conn.commit()
-                    print(f"  ...{total_done} photos embedded", flush=True)
+                    print(f"  ...{total_done} photos/videos embedded", flush=True)
 
             db.stage_complete(conn, STAGE_NAME)
-            print(f"CLIP embedding complete: {total_done} photos processed.")
+            print(f"CLIP embedding complete: {total_done} photos/videos processed.")
         except Exception as e:
             db.stage_failed(conn, STAGE_NAME, str(e))
             raise

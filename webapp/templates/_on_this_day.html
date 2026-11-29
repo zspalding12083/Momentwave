@@ -1,3 +1,4 @@
+{% import "_tile_badges.html" as badges %}
 {# Year-grouped "On this day" thumbnails, shared by the dashboard banner and
    the /on-this-day page. limit = max tiles per year (None = all); extra
    ones collapse into a "+N more" tile linking to the full page. #}
@@ -21,7 +22,8 @@
       {% for f in shown %}
       <div class="tile" data-file-id="{{ f.id }}" data-media="{{ f.media_type }}" data-name="{{ f.renamed_filename or '' }}" tabindex="0" role="button">
         <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy" alt="">
-        <div class="meta">{% if f.media_type == 'video' %}&#9654; {% endif %}{{ f.capture_datetime[11:16] }}</div>
+        {{ badges.no_gps(f) }}
+        <div class="meta">{{ f.capture_datetime[11:16] }} {{ badges.duration(f) }}</div>
       </div>
       {% endfor %}
       {% if limit is not none and grp.files|length > limit %}

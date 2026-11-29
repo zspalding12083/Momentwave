@@ -29,8 +29,14 @@ def _build_region_payload(conn, file_id: int):
     """DB-only half of a write-back: reads this photo's current named faces
     and returns (path, exiftool_payload) to hand to a worker thread, or
     None if there's nothing to write (missing file / nothing named)."""
-    file_row = conn.execute("SELECT current_path FROM files WHERE id=?", (file_id,)).fetchone()
+    file_row = conn.execute("SELECT current_path, media_type FROM files WHERE id=?", (file_id,)).fetchone()
     if not file_row or not file_row["current_path"] or not Path(file_row["current_path"]).exists():
+        return None
+    # People on a video (copied from its Live Photo, or tagged by hand) live
+    # in the database only -- MWG face regions are a photo format, and
+    # rewriting a video's metadata with exiftool isn't worth the risk.
+    # None (not "noop") so untag_faces doesn't try to clear regions either.
+    if file_row["media_type"] != "photo":
         return None
     path = file_row["current_path"]
 

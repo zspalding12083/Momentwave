@@ -1,7 +1,7 @@
 """Open-vocabulary "search by description" (e.g. "swim suits", "coupons") --
 content no fixed category covers. Matches the search text against the CLIP
 image embeddings pipeline/stage16_clip_embeddings.py computes for every
-live photo, entirely locally (no cloud API).
+live photo and every live video's poster frame, entirely locally (no cloud API).
 
 The model is loaded lazily and cached at module scope -- most requests to
 this app never touch it, so there's no reason to pay its ~3-4s load time on

@@ -1,27 +1,37 @@
 {% extends "base.html" %}
 {% block title %}{{ event.label }}{% endblock %}
 {% block content %}
-{% set back_url = url_for('browse_scan_events', family=(event.family_root or 'unsorted')) if event.is_scan_batch else url_for('browse_events', media_type=event.media_type) %}
+{% import "_tile_badges.html" as badges %}
+{% set ng = '1' if no_gps else None %}
+{% set back_url = url_for('browse_scan_events', family=(event.family_root or 'unsorted')) if event.is_scan_batch else url_for('browse_events', media_type=event.media_type, nogps=ng) %}
 <div class="filter-bar">
   <a href="{{ back_url }}"><button class="ghost">&larr; All events</button></a>
-  {% if prev_event %}<a href="{{ url_for('browse_event_detail', event_id=prev_event.id) }}"><button class="ghost" title="{{ prev_event.label }}">&larr; Prev</button></a>{% endif %}
-  {% if next_event %}<a href="{{ url_for('browse_event_detail', event_id=next_event.id) }}"><button class="ghost" title="{{ next_event.label }}">Next &rarr;</button></a>{% endif %}
+  {% if prev_event %}<a href="{{ url_for('browse_event_detail', event_id=prev_event.id, nogps=ng) }}"><button class="ghost" title="{{ prev_event.label }}">&larr; Prev</button></a>{% endif %}
+  {% if next_event %}<a href="{{ url_for('browse_event_detail', event_id=next_event.id, nogps=ng) }}"><button class="ghost" title="{{ next_event.label }}">Next &rarr;</button></a>{% endif %}
+  {% if no_gps or no_gps_count %}
+  <a href="{{ url_for('browse_event_detail', event_id=event.id, nogps=None if no_gps else '1') }}" title="Show only the files with no GPS location"><button class="{{ 'primary' if no_gps else 'ghost' }}">No GPS ({{ no_gps_count }})</button></a>
+  {% endif %}
   <button class="ghost" id="selectModeBtn" style="margin-left:auto">Select</button>
 </div>
 
 <h1 id="eventLabel">{{ event.label }}</h1>
 <p class="muted" id="eventDates">
   {% if event.is_scan_batch %}
-  {{ files | length }} files &middot; scanned {{ event.start_datetime[:10] if event.start_datetime else 'date unknown' }}{% if event.end_datetime and event.end_datetime[:10] != event.start_datetime[:10] %}&ndash;{{ event.end_datetime[:10] }}{% endif %} (not the photos' actual date)
+  {{ total_files }} files &middot; scanned {{ event.start_datetime[:10] if event.start_datetime else 'date unknown' }}{% if event.end_datetime and event.end_datetime[:10] != event.start_datetime[:10] %}&ndash;{{ event.end_datetime[:10] }}{% endif %} (not the photos' actual date)
   {% else %}
-  {{ files | length }} files &middot; {{ event.start_datetime }} &ndash; {{ event.end_datetime }}
+  {{ total_files }} files &middot; {{ event.start_datetime }} &ndash; {{ event.end_datetime }}
   {% endif %}
   &middot; <a href="#" id="renameBtn">Rename album</a>
   &middot; <a href="#" id="setDateBtn">Set date for all photos</a>
 </p>
 
 
-{% if not files %}
+{% if no_gps and files %}
+<p class="muted">Showing the {{ files | length }} of {{ total_files }} files with no GPS location. <a href="{{ url_for('browse_event_detail', event_id=event.id) }}">Show all</a></p>
+{% endif %}
+{% if not files and no_gps and total_files %}
+<p class="muted">Every file in this album has a GPS location now.{% if next_event %} <a href="{{ url_for('browse_event_detail', event_id=next_event.id, nogps='1') }}">Next album missing GPS &rarr;</a>{% endif %}</p>
+{% elif not files %}
 <p class="muted">Every file in this event has been deleted. <a href="{{ back_url }}">Back to all events</a>{% if next_event %} or <a href="{{ url_for('browse_event_detail', event_id=next_event.id) }}">go to the next one</a>{% endif %}.</p>
 {% endif %}
 
@@ -30,7 +40,8 @@
   <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
     <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy" alt="Photo from {{ event.label }}{% if f.capture_datetime %}, {{ f.capture_datetime[:10] }} {{ f.capture_datetime[11:16] }}{% endif %}">
     <div class="check select-check" hidden>&#10003;</div>
-    <div class="meta">{{ f.capture_datetime[11:16] if f.capture_datetime else '' }}</div>
+    {{ badges.no_gps(f) }}
+    <div class="meta">{{ f.capture_datetime[11:16] if f.capture_datetime else '' }} {{ badges.duration(f) }}</div>
   </div>
   {% endmacro %}
   {% if sections %}

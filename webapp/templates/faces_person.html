@@ -5,16 +5,19 @@
   <a href="{{ url_for('faces_overview') }}"><button class="ghost">&larr; All faces</button></a>
 </div>
 <h1 id="personName">{{ person_name }}</h1>
-<p class="muted">{{ files | length }} photos &middot; <a href="#" id="renameBtn">Rename</a></p>
+{% import "_tile_badges.html" as badges %}
+{% set n_videos = files | selectattr('media_type', 'equalto', 'video') | list | length %}
+<p class="muted">{{ files|length - n_videos }} photos{% if n_videos %} &middot; {{ n_videos }} videos{% endif %} &middot; <a href="#" id="renameBtn">Rename</a></p>
 
 <p class="muted">Tap &#9733; on a photo to use that face as this person's thumbnail on the Faces page. Tap &#10005; to remove a wrong tag.</p>
 <div class="grid" id="grid">
   {% for f in files %}
-  <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
+  <div class="tile" data-file-id="{{ f.id }}" data-media="{{ f.media_type }}" tabindex="0" role="button">
     <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy" alt="Photo of {{ person_name }}{% if f.capture_datetime %}, {{ f.capture_datetime[:10] }}{% endif %}">
     <button class="check cover-btn" data-face-id="{{ f.face_id }}" title="Use as thumbnail" style="left:6px;right:auto;background:rgba(0,0,0,0.55);border:2px solid #fff;">&#9733;</button>
+    {{ badges.no_gps(f) }}
     <button class="check untag-btn" title="Not {{ person_name }} -- remove this tag" style="background:rgba(0,0,0,0.55);border:2px solid #fff;">&#10005;</button>
-    <div class="meta">{{ f.capture_datetime[:10] if f.capture_datetime else '' }}</div>
+    <div class="meta">{{ f.capture_datetime[:10] if f.capture_datetime else '' }} {{ badges.duration(f) }}</div>
   </div>
   {% endfor %}
 </div>
@@ -55,8 +58,18 @@ grid.addEventListener("click", async (e) => {
   const tile = e.target.closest(".tile");
   if (!tile || !window.Lightbox) return;
   const id = Number(tile.dataset.fileId);
-  Lightbox.open(fileIds, fileIds.indexOf(id), "photo", {
-    names: fileNames,
+  // The viewer plays one media type at a time, so open just this tile's
+  // kind (photos or videos), in page order -- same as On this day.
+  const type = tile.dataset.media || "photo";
+  const sameIds = [], sameNames = [];
+  document.querySelectorAll("#grid .tile").forEach((t) => {
+    if ((t.dataset.media || "photo") !== type) return;
+    const fid = Number(t.dataset.fileId);
+    sameIds.push(fid);
+    sameNames.push(fileNames[fileIds.indexOf(fid)]);
+  });
+  Lightbox.open(sameIds, sameIds.indexOf(id), type, {
+    names: sameNames,
     // Same as the album page: take a deleted photo out of this page too,
     // so it can't be reopened as a broken image.
     onDelete: (deletedId) => {

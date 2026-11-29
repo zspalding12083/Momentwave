@@ -160,6 +160,16 @@ a.rowlink:hover { color: var(--accent); }
   background: linear-gradient(transparent, rgba(0,0,0,0.75));
   color: #fff; font-size: 11px; padding: 12px 6px 4px;
 }
+.tile .meta .duration { float: right; font-variant-numeric: tabular-nums; }
+/* Below the person page's cover star, which sits in the same corner. */
+.tile .cover-btn ~ .no-gps { top: 38px; left: 8px; }
+.tile .no-gps {
+  position: absolute; top: 6px; left: 6px;
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: rgba(0,0,0,0.55); color: #fff;
+  pointer-events: none;
+}
 
 .year-header { margin: 20px 0 10px; }
 .event-tile {
@@ -254,6 +264,14 @@ video, img.full { max-width: 100%; border-radius: 10px; }
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .lb-topbar .lb-faces { font-size: 12px; color: #ccc; margin-top: 3px; }
+.lb-name-chip {
+  display: inline-flex; align-items: center; gap: 2px; margin: 0 3px;
+  padding: 1px 2px 1px 8px; border-radius: 10px; background: rgba(255,255,255,0.15);
+}
+.lb-name-chip button {
+  background: none; border: none; color: #fff; cursor: pointer;
+  font-size: 14px; line-height: 1; padding: 2px 5px;
+}
 .lb-close { top: 16px; right: 16px; }
 .lb-prev { left: 12px; top: 50%; transform: translateY(-50%); }
 .lb-next { right: 12px; top: 50%; transform: translateY(-50%); }

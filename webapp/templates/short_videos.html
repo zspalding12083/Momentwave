@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Short clips{% endblock %}
 {% block content %}
+{% import "_tile_badges.html" as badges %}
 <div class="filter-bar">
   <a href="{{ url_for('browse_events', media_type='video') }}"><button class="ghost">&larr; All events</button></a>
   <button class="ghost" id="selectModeBtn" style="margin-left:auto">Select</button>
@@ -13,8 +14,10 @@
   {% for f in files %}
   <div class="tile" data-file-id="{{ f.id }}" tabindex="0" role="button">
     <img src="{{ url_for('thumbnail', file_id=f.id) }}" loading="lazy">
+    {{ badges.no_gps(f) }}
     <div class="check select-check" hidden>&#10003;</div>
-    <div class="meta">{{ '%.0f'|format(f.duration_seconds) }}s &middot; {{ f.capture_datetime[:10] if f.capture_datetime else '' }}</div>
+    <div class="meta">{{ f.capture_datetime[:10] if f.capture_datetime else '' }}
+      {{ badges.duration(f) }}</div>
   </div>
   {% endfor %}
 </div>

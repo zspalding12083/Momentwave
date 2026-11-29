@@ -48,6 +48,9 @@ STAGES = [
     ("12_import_face_tags", ["python3", "pipeline/stage12_import_face_tags.py"]),
     ("13_detect_faces", ["python3", "pipeline/stage13_detect_faces.py"]),
     ("14_cluster_faces", ["python3", "pipeline/stage14_cluster_faces.py"]),
+    # Live Photo clips (<= 3 s) borrow the people and, if they have none, the
+    # GPS of the photo they were shot with. After 09 (phashes) and 14 (names).
+    ("19_pair_live_clips", ["python3", "pipeline/stage19_pair_live_clips.py"]),
     # Description-search index (CLIP). Incremental like the face stages: only
     # embeds live photos with no row yet. Missing from this list before, so
     # nothing added or renumbered after its one manual run was searchable.

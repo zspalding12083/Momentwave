@@ -305,6 +305,7 @@ def on_this_day_groups(conn, day: dt.date):
         month_days.append("02-29")
     rows = conn.execute(
         "SELECT f.id, f.media_type, f.capture_datetime, f.renamed_filename, f.event_id, "
+        "       f.duration_seconds, f.gps_lat, "
         "       e.label AS event_label "
         "FROM files f LEFT JOIN events e ON e.id = f.event_id "
         f"WHERE f.status IN {DONE_STATUSES} "
@@ -831,10 +832,15 @@ def review_bulk(category):
 def browse_events():
     conn = get_db()
     media_type = request.args.get("media_type", "photo")
+    # "No GPS" toggle: only albums with at least one live file lacking a
+    # location (each tile then says how many), to find what needs Set location.
+    no_gps = request.args.get("nogps") == "1"
     events = conn.execute(
         f"SELECT * FROM ("
         f"  SELECT e.*, "
         f"    (SELECT COUNT(*) FROM files f WHERE f.event_id = e.id AND f.status IN {DONE_STATUSES}) AS live_count, "
+        f"    (SELECT COUNT(*) FROM files f WHERE f.event_id = e.id AND f.status IN {DONE_STATUSES} "
+        f"       AND f.gps_lat IS NULL) AS no_gps_count, "
         # The chosen cover (album_covers) while it's still live in this album,
         # else the earliest photo.
         f"    COALESCE((SELECT f.id FROM album_covers ac JOIN files f ON f.id = ac.file_id "
@@ -842,7 +848,7 @@ def browse_events():
         f"      (SELECT f.id FROM files f WHERE f.event_id = e.id AND f.status IN {DONE_STATUSES} "
         f"       ORDER BY f.capture_datetime LIMIT 1)) AS sample_file_id "
         f"  FROM events e WHERE e.media_type=? AND e.is_scan_batch=0"
-        f") WHERE live_count > 0 "
+        f") WHERE live_count > 0 {'AND no_gps_count > 0 ' if no_gps else ''}"
         f"ORDER BY start_datetime DESC",
         (media_type,),
     ).fetchall()
@@ -857,7 +863,8 @@ def browse_events():
             if name:
                 next(lst for n, lst in year_groups if n == name).append(e)
         year_groups = [(n, lst) for n, lst in year_groups if lst]
-        return render_template("browse_events.html", year_groups=year_groups, media_type=media_type, view=view)
+        return render_template("browse_events.html", year_groups=year_groups, media_type=media_type, view=view,
+                               no_gps=no_gps)
 
     year_groups = []
     current_year = None
@@ -870,7 +877,8 @@ def browse_events():
             year_groups.append((year, current_list))
         current_list.append(e)
 
-    return render_template("browse_events.html", year_groups=year_groups, media_type=media_type, view=view)
+    return render_template("browse_events.html", year_groups=year_groups, media_type=media_type, view=view,
+                           no_gps=no_gps)
 
 
 # Matched against album labels, first hit wins -- so Christmas Eve and
@@ -968,7 +976,18 @@ def browse_event_detail(event_id):
         f"SELECT * FROM files WHERE event_id=? AND status IN {DONE_STATUSES} ORDER BY capture_datetime",
         (event_id,),
     ).fetchall()
+    # "No GPS only": just the files with no location. Prev/Next then skip to
+    # the neighbouring albums that still have some, so you can work through
+    # them in a row.
+    no_gps = request.args.get("nogps") == "1"
+    total_files = len(files)
+    no_gps_count = sum(1 for f in files if f["gps_lat"] is None)
+    if no_gps:
+        files = [f for f in files if f["gps_lat"] is None]
     live_filter = f"(SELECT COUNT(*) FROM files f2 WHERE f2.event_id = e.id AND f2.status IN {DONE_STATUSES}) > 0"
+    if no_gps:
+        live_filter += (f" AND EXISTS (SELECT 1 FROM files f3 WHERE f3.event_id = e.id "
+                        f"AND f3.status IN {DONE_STATUSES} AND f3.gps_lat IS NULL)")
     if event["is_scan_batch"]:
         # Scan-batch events have no meaningful date to compare on -- their
         # "timeline" is alphabetical by label (the folder name) within the
@@ -1006,10 +1025,11 @@ def browse_event_detail(event_id):
     return render_template(
         "browse_event_detail.html", event=event, files=files, sections=sections,
         prev_event=prev_event, next_event=next_event,
+        no_gps=no_gps, total_files=total_files, no_gps_count=no_gps_count,
     )
 
 
-SHORT_VIDEO_MAX_SECONDS = 2
+SHORT_VIDEO_MAX_SECONDS = 3
 
 
 @app.route("/browse/short")
@@ -1079,6 +1099,14 @@ def search_view():
     place = request.args.get("place", "").strip()
     event_q = request.args.get("event", "").strip()
     description = request.args.get("description", "").strip()
+    # "Short clips only" -- the same under-SHORT_VIDEO_MAX_SECONDS cut as
+    # /browse/short, but combinable with people/place/event/description.
+    # Short clips are videos by definition, so it overrides the media type.
+    short = request.args.get("short") == "1"
+    if short:
+        media_type = "video"
+    # "No GPS only" -- files with no location, to find what still needs one.
+    no_gps = request.args.get("nogps") == "1"
     page = _page_arg()
     per_page = 300
     # newest / oldest by capture date (undated historical scans always last),
@@ -1090,7 +1118,10 @@ def search_view():
     if sort == "match" and not description:
         sort = "newest"
 
-    has_query = bool(people or place or event_q or description)
+    # Picking Photos or Videos on its own is a search too (every video,
+    # newest first) -- "All" with nothing else typed stays an empty form.
+    has_query = bool(people or place or event_q or description or short or no_gps
+                     or media_type in ("photo", "video"))
 
     where = [f"f.status IN {DONE_STATUSES}"]
     params: list = []
@@ -1098,6 +1129,13 @@ def search_view():
     if media_type in ("photo", "video"):
         where.append("f.media_type=?")
         params.append(media_type)
+
+    if short:
+        where.append("f.duration_seconds IS NOT NULL AND f.duration_seconds < ?")
+        params.append(SHORT_VIDEO_MAX_SECONDS)
+
+    if no_gps:
+        where.append("f.gps_lat IS NULL")
 
     if people:
         # "multiple people" means photos with ALL of them together, not
@@ -1138,6 +1176,7 @@ def search_view():
                 "search.html", results=[], total=0, page=1, has_more=False,
                 has_query=True, media_type=media_type, people=people,
                 place=place, event_q=event_q, description=description, sort=sort,
+                short=short, short_max=SHORT_VIDEO_MAX_SECONDS, no_gps=no_gps,
             )
         placeholders = ",".join("?" * len(clip_scores))
         where.append(f"f.id IN ({placeholders})")
@@ -1182,6 +1221,7 @@ def search_view():
         "search.html", results=results, total=total, page=page, has_more=has_more,
         has_query=has_query, media_type=media_type, people=people,
         place=place, event_q=event_q, description=description, sort=sort,
+        short=short, short_max=SHORT_VIDEO_MAX_SECONDS, no_gps=no_gps,
     )
 
 
@@ -1613,7 +1653,8 @@ def faces_overview():
 def faces_person_detail(name):
     conn = get_db()
     rows = conn.execute(
-        f"SELECT f.id, f.renamed_filename, f.capture_datetime, MIN(fc.id) AS face_id FROM faces fc "
+        f"SELECT f.id, f.renamed_filename, f.capture_datetime, f.media_type, f.duration_seconds, f.gps_lat, "
+        f"MIN(fc.id) AS face_id FROM faces fc "
         f"JOIN files f ON f.id = fc.file_id "
         f"WHERE fc.person_name=? AND fc.ignored=0 AND f.status IN {DONE_STATUSES} "
         f"GROUP BY f.id "
@@ -1878,14 +1919,23 @@ def faces_merge():
 def face_thumb(face_id):
     conn = get_db()
     row = conn.execute(
-        "SELECT fc.region_x, fc.region_y, fc.region_w, fc.region_h, f.current_path, f.status "
+        "SELECT fc.region_x, fc.region_y, fc.region_w, fc.region_h, fc.file_id, f.current_path, "
+        "f.conversion_output_path, f.media_type, f.duration_seconds, f.status "
         "FROM faces fc JOIN files f ON f.id = fc.file_id WHERE fc.id=?",
         (face_id,),
     ).fetchone()
     if not row or not row["current_path"] or row["status"] in ("trashed", "purged"):
         abort(404)
+    source = row["current_path"]
+    if row["media_type"] == "video":
+        # Crop from the video's poster frame (a Live clip's face box is the
+        # one copied from its photo, which has the same framing).
+        poster = thumbnails.ensure_video_thumbnail(row["file_id"], primary_path(row), row["duration_seconds"])
+        if not poster:
+            abort(404)
+        source = str(poster)
     thumb = thumbnails.ensure_face_thumbnail(
-        face_id, row["current_path"], row["region_x"], row["region_y"], row["region_w"], row["region_h"]
+        face_id, source, row["region_x"], row["region_y"], row["region_w"], row["region_h"]
     )
     if not thumb:
         abort(404)

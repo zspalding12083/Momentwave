@@ -184,6 +184,24 @@ CREATE TABLE IF NOT EXISTS clip_embeddings (
     embedding   BLOB NOT NULL,
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Short clips (Live Photo videos) matched to the still photo they belong
+-- to, by pipeline/stage19_pair_live_clips.py. The clip borrows the photo's
+-- people and, when it has none of its own, its GPS location.
+CREATE TABLE IF NOT EXISTS live_clip_links (
+    video_id        INTEGER PRIMARY KEY REFERENCES files(id),
+    photo_id        INTEGER NOT NULL REFERENCES files(id),
+    phash_distance  INTEGER NOT NULL,
+    gps_copied      INTEGER NOT NULL DEFAULT 0,
+    linked_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Every name ever copied onto a clip, so a name someone later removes from
+-- the clip by hand is never copied back by the next run.
+CREATE TABLE IF NOT EXISTS live_clip_copied_names (
+    video_id     INTEGER NOT NULL REFERENCES files(id),
+    person_name  TEXT NOT NULL,
+    PRIMARY KEY (video_id, person_name)
+);
 """
 
 

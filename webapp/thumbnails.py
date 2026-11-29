@@ -92,7 +92,7 @@ def ensure_video_thumbnail(file_id: int, source_path: str, duration_seconds: flo
     config.THUMBS_ROOT.mkdir(parents=True, exist_ok=True)
     # A fixed 1-second seek produces nothing at all for a clip shorter than
     # that -- ffmpeg has no 1-second mark to seek to. Never noticed before
-    # since "Short clips" used to mean <90s; now that it means <2s, most of
+    # since "Short clips" used to mean <90s; now that it means <3s, most of
     # these really are sub-1-second and every one of them failed silently
     # (broken-image icon, no error surfaced anywhere). Scale the seek point
     # down for short clips instead of assuming a full second exists.
