@@ -49,8 +49,7 @@ box on the home network.
 - **GPS and maps.** Shows where each album was taken. You can set the location for a selection of
   photos or videos by address or saved place, and fill in missing GPS from the same album. Live
   Photo clips with no GPS take their photo's. Files without a location are marked on their
-  thumbnails, and there are No GPS
-  filters on Browse, album pages and Search.
+  thumbnails, and there are No GPS filters on Browse, album pages and Search.
 - **Search.** Search by person (several at once means "together"), place, album, or a plain
   description ("snow", "birthday cake"), using a local CLIP model. Videos are searched by their
   poster frame. Filters for photos or videos only, short clips, and files with no GPS.
