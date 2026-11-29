@@ -53,6 +53,15 @@ box on the home network.
 - **Share links.** One photo or video can be shared with someone who has no account. They get a
   cleaned copy with GPS, names and camera details stripped. Links expire after 1 day, 1 week, 30 days
   (the default) or never, and you can stop one at any time.
+- **Converts every video to MP4.** Each video becomes H.264 + AAC MP4 so it plays on any phone or
+  browser. A copy-only remux is used when the streams already fit, and HDR iPhone clips are tone-mapped
+  so they don't come out grey and washed out. A new MP4 has to play end to end at the original's length
+  before the original is touched.
+- **Settings page.** Admins choose how newly imported files are handled: video quality (CRF, encoder
+  speed, audio bitrate, HDR correction), what happens to originals after conversion (trash identical
+  copies, keep all, or trash all), album sorting (time gap, GPS jump, when to use the folder name) and
+  naming (album name source, date style, file name pattern). Changes apply to the next import and are
+  written to the Activity log.
 - **Accounts.** Family logins, with admins and members. Every change is written to an Activity log,
   and deleted files go to a Trash you can restore from.
 
@@ -142,6 +151,9 @@ New photos later: drop new folders into the source folders and press **Rescan** 
 | `MOMENTWAVE_FAMILIES` | empty | optional names of `historical/<family>/` scan archives |
 | `MOMENTWAVE_KEEP_ALL_FOLDERS` | empty | extra folder-name regexes never treated as duplicates |
 | `MOMENTWAVE_GEOCODER_UA` | `Momentwave/0.1 ...` | User-Agent for OpenStreetMap address lookups |
+
+These are install settings. Choices about how files are converted, sorted and named are made in
+the web app instead (top menu, then Settings) and stored in the database.
 
 Saved places (one-tap locations in the Set location dialog) go in
 `<library>/saved_places.json`. See `saved_places.example.json`.

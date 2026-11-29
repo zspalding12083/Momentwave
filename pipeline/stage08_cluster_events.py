@@ -20,9 +20,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
 from pipeline.common import db
+from pipeline.common import settings
 from pipeline.common.naming import looks_human_assigned
 
 STAGE_NAME = "08_cluster_events"
+
+# Settings page values (pipeline/common/settings.py), loaded at the start of main(). These defaults match config.py's
+# old constants so importing this module elsewhere behaves as before.
+OPTS = {"gap_hours": config.EVENT_GAP_HOURS, "gps_jump_km": config.EVENT_GPS_JUMP_KM,
+        "folder_threshold": config.FOLDER_LABEL_COHERENCE_THRESHOLD, "label_source": "folder_place_date",
+        "date_style": "range"}
+
+
+def load_options(conn) -> None:
+    OPTS.update(gap_hours=settings.get(conn, "event_gap_hours"), gps_jump_km=settings.get(conn, "event_gps_jump_km"),
+                folder_threshold=settings.get(conn, "folder_label_percent") / 100,
+                label_source=settings.get(conn, "album_label_source"),
+                date_style=settings.get(conn, "album_date_style"))
 
 _SANITIZE_RE = re.compile(r"[^A-Za-z0-9]+")
 
@@ -51,11 +65,11 @@ def build_clusters(members: list[dict]) -> list[list[dict]]:
         split = False
         if current:
             prev_dt = dt.datetime.fromisoformat(current[-1]["capture_datetime"])
-            if (cdt - prev_dt).total_seconds() > config.EVENT_GAP_HOURS * 3600:
+            if (cdt - prev_dt).total_seconds() > OPTS["gap_hours"] * 3600:
                 split = True
             elif last_gps and m["gps_lat"] is not None:
                 dist = haversine_km(last_gps[0], last_gps[1], m["gps_lat"], m["gps_lon"])
-                if dist > config.EVENT_GPS_JUMP_KM:
+                if dist > OPTS["gps_jump_km"]:
                     split = True
         if split:
             clusters.append(current)
@@ -71,12 +85,13 @@ def build_clusters(members: list[dict]) -> list[list[dict]]:
 def summarize_cluster(media_type: str, cluster: list[dict]) -> dict:
     start = min(m["capture_datetime"] for m in cluster)
     end = max(m["capture_datetime"] for m in cluster)
-    date_part = start[:10] if start[:10] == end[:10] else f"{start[:10]}_to_{end[:10]}"
+    date_part = settings.album_date_part(OPTS["date_style"], start, end)
 
     folder_counts = Counter(m["original_folder_name"] for m in cluster)
     top_folder, top_count = folder_counts.most_common(1)[0]
     folder_label = None
-    if top_count / len(cluster) >= config.FOLDER_LABEL_COHERENCE_THRESHOLD and looks_human_assigned(top_folder):
+    if (OPTS["label_source"] == "folder_place_date" and top_count / len(cluster) >= OPTS["folder_threshold"]
+            and looks_human_assigned(top_folder)):
         folder_label = f"{date_part}_{sanitize_label_part(top_folder)}"
 
     gps_members = [m for m in cluster if m["gps_lat"] is not None]
@@ -112,7 +127,7 @@ def resolve_labels(summaries: list[dict], skip_geocode: bool) -> None:
             continue  # scan-batch summaries arrive already labeled -- leave them alone
         if s["folder_label"]:
             s["label"], s["label_source"] = s["folder_label"], "original_folder_name"
-        elif s["centroid"] and not skip_geocode:
+        elif s["centroid"] and not skip_geocode and OPTS["label_source"] != "date_only":
             needs_geocode_idx.append(i)
         else:
             s["label"], s["label_source"] = s["date_part"], "auto_date_only"
@@ -259,6 +274,9 @@ def main():
 
     with db.get_conn() as conn:
         db.stage_start(conn, STAGE_NAME)
+        load_options(conn)
+        print(f"  settings: new album after {OPTS['gap_hours']}h or {OPTS['gps_jump_km']}km, "
+              f"names from {OPTS['label_source']}, dates as {OPTS['date_style']}")
         try:
             all_summaries = []
             for media_type in ("photo", "video"):

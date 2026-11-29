@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="muted">How newly added photos and videos get converted, sorted into albums and named. Changes apply the next
+  time new files are scanned in; nothing already in the library is renamed, moved or converted again.
+  {% if not can_edit %}Only an admin account can change these.{% endif %}</p>
+
+{% if message %}<p class="settings-msg" role="status">{{ message }}</p>{% endif %}
+{% for e in errors %}<p class="settings-err" role="alert">{{ e }}</p>{% endfor %}
+
+<form method="post" action="{{ url_for('settings_view') }}" class="settings-form">
+  {% for group, defs in groups.items() %}
+  <section class="card">
+    <h2>{{ group }}</h2>
+    {% for d in defs %}
+    {% set v = values[d.key] %}
+    <div class="setting-row">
+      <div class="setting-text">
+        <label for="s_{{ d.key }}">{{ d.label }}</label>
+        <p class="muted setting-help">{{ d.help }}
+          {% if v != d.default %}<br><span class="setting-changed">Changed from the default ({{ display(d.key, d.default) }}).</span>{% endif %}
+        </p>
+      </div>
+      <div class="setting-input">
+        {% if d.type == 'int' %}
+          <input id="s_{{ d.key }}" name="{{ d.key }}" type="number" min="{{ d.min }}" max="{{ d.max }}" step="1"
+                 value="{{ v }}" required {% if not can_edit %}disabled{% endif %}>
+        {% elif d.type == 'bool' %}
+          <input id="s_{{ d.key }}" name="{{ d.key }}" type="checkbox" {% if v %}checked{% endif %}
+                 {% if not can_edit %}disabled{% endif %}>
+        {% else %}
+          <select id="s_{{ d.key }}" name="{{ d.key }}" {% if not can_edit %}disabled{% endif %}>
+            {% for val, text in d.choices %}
+            <option value="{{ val }}" {% if val == v %}selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+          </select>
+        {% endif %}
+        {% if can_edit and v != d.default %}
+          <button class="ghost setting-reset" type="submit" name="reset" value="{{ d.key }}"
+                  formnovalidate>Reset</button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+
+  {% if can_edit %}
+  <div class="actionbar">
+    <button class="primary" type="submit">Save settings</button>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import contextmanager
 
 import config
+from pipeline.common import settings as _settings
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
@@ -193,6 +194,7 @@ def connect() -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    _settings.ensure_table(conn)   # Settings page values (pipeline/common/settings.py)
     conn.commit()
     _migrate(conn)
     return conn

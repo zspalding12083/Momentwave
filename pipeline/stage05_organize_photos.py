@@ -17,15 +17,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
 from pipeline.common import db
+from pipeline.common import settings
 from pipeline.common.fsops import crash_safe_move, reconcile_stuck_moves, unique_dest
 
 STAGE_NAME = "05_organize_photos"
 
 
-def build_filename(capture_datetime: str | None, original_path: str, ext: str) -> str:
+def build_filename(capture_datetime: str | None, original_path: str, ext: str, pattern: str = "dashed") -> str:
+    """pattern: the Settings page's "File names" choice (pipeline/common/settings.py FILE_NAME_PATTERNS)."""
     if capture_datetime:
         cdt = dt.datetime.fromisoformat(capture_datetime)
-        return f"{cdt.strftime('%Y-%m-%d_%H-%M-%S')}.{ext.lower()}"
+        return f"{settings.file_stem(pattern, cdt)}.{ext.lower()}"
     stem = Path(original_path).stem
     return f"unknown_{stem}.{ext.lower()}"
 
@@ -86,6 +88,7 @@ def main():
     args = parser.parse_args()
 
     with db.get_conn() as conn:
+        name_pattern = settings.get(conn, "file_name_pattern")   # Settings page "File names"
         db.stage_start(conn, STAGE_NAME)
         try:
             reconciled = reconcile_stuck_moves(conn, resume_status="metadata_done")
@@ -115,7 +118,7 @@ def main():
 
                 for r in rows:
                     src = Path(r["current_path"])
-                    filename = build_filename(r["capture_datetime"], r["current_path"], r["ext"])
+                    filename = build_filename(r["capture_datetime"], r["current_path"], r["ext"], name_pattern)
                     if r["is_scan_batch"]:
                         family_dir = (r["family_root"] or "unsorted").title()
                         dest_dir = config.HISTORICAL_ROOT / family_dir / r["label"]

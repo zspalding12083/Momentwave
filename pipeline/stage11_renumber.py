@@ -28,13 +28,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
 from pipeline.common import db
+from pipeline.common import settings
 
 STAGE_NAME = "11_renumber"
 DONE_STATUSES = ("moved", "converted", "remuxed", "skipped_ok")
 
 # Matches "2019-05-04_11-39-39.jpg" or "2019-05-04_11-39-39_2.jpg" -- the
-# pipeline's own capture-date-based naming (see stage05/06 build_filename).
-_TIMESTAMP_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:_(\d+))?(\.[^.]+)$")
+# pipeline's own capture-date-based naming (see stage05/06 build_filename) --
+# in any of the Settings page's "File names" patterns (settings.FILE_NAME_PATTERNS).
+_TIMESTAMP_NAME_RE = settings.TIMESTAMP_NAME_RE
 
 
 def base_key(filename: str):

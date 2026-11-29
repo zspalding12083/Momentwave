@@ -68,7 +68,7 @@ KNOWN_JUNK_EXTENSIONS = {
 # Date sanity clamp
 MIN_SANE_YEAR = int(os.environ.get("MOMENTWAVE_MIN_YEAR", 1990))
 
-# Event clustering
+# Event clustering defaults: the web app's Settings page (pipeline/common/settings.py) decides these now.
 EVENT_GAP_HOURS = 48
 EVENT_GPS_JUMP_KM = 100
 FOLDER_LABEL_COHERENCE_THRESHOLD = 0.8
@@ -87,6 +87,7 @@ KNOWN_FAMILY_ROOTS = {s.strip().lower() for s in os.environ.get("MOMENTWAVE_FAMI
 
 # Video conversion
 MIN_FREE_GB = int(os.environ.get("MOMENTWAVE_MIN_FREE_GB", 20))
+# Not read by 07_convert_videos any more: it takes quality from the Settings page (pipeline/common/settings.py).
 CONVERT_CRF = 20
 CONVERT_PRESET = "slow"
 CONVERT_AUDIO_BITRATE = "128k"

@@ -23,6 +23,7 @@
     <a href="{{ url_for('trash_view') }}">Trash</a>
     <a href="{{ url_for('activity_view') }}">Activity</a>
     <a href="{{ url_for('shares_view') }}">Shared</a>
+    <a href="{{ url_for('settings_view') }}">Settings</a>
     {% if current_user %}
     <span style="margin-left:auto; display:flex; align-items:center; gap:4px;">
       {% if current_user.is_admin %}<a href="{{ url_for('auth.users_page') }}">Accounts</a>{% endif %}

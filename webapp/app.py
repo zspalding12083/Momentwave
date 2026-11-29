@@ -21,6 +21,7 @@ from flask import (Flask, abort, g, jsonify, redirect, render_template, render_t
 
 import config
 from pipeline.common import db
+from pipeline.common import settings as settings_mod
 from webapp import activity, auth, bulk_dedup, clip_search, faces_ops, geo_ops, move_ops, photo_edit, share_ops, thumbnails, trash_ops
 
 app = Flask(__name__)
@@ -382,7 +383,7 @@ def junk_view():
 
 
 # ---------------------------------------------------------------- duplicates
-_BASE_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:_\d+)?\.[^.]+$")
+_BASE_NAME_RE = settings_mod.TIMESTAMP_NAME_RE   # any Settings-page "File names" pattern, plus _N
 
 
 def _same_name_near_group_ids(conn, media_type: str) -> set:
@@ -2062,6 +2063,50 @@ def share_thumb(token):
 
 
 # ---------------------------------------------------------------- activity
+@app.route("/settings", methods=["GET", "POST"])
+def settings_view():
+    """Admin choices for how NEW files get converted, sorted and named (pipeline/common/settings.py).
+    Everyone can see them; only admins can change them. Each change is logged on the Activity page."""
+    conn = get_db()
+    message, errors = None, []
+    if request.method == "POST":
+        if not (g.get("current_user") and g.current_user.get("is_admin")):
+            abort(403)
+        user = g.current_user.get("display_name") if g.get("current_user") else None
+        wanted = {}
+        for d in settings_mod.DEFINITIONS:
+            key = d["key"]
+            if request.form.get("reset") == key:
+                raw = d["default"]
+            elif d["type"] == "bool":
+                raw = request.form.get(key) == "on"   # an unticked checkbox isn't sent at all
+            elif key in request.form:
+                raw = request.form.get(key)
+            else:
+                continue
+            try:
+                wanted[key] = settings_mod.validate(key, raw)
+            except ValueError as e:
+                errors.append(str(e))
+        changed = []
+        if not errors:   # all or nothing: one bad field saves none of them
+            for key, new in wanted.items():
+                if new != settings_mod.get(conn, key):
+                    label = settings_mod.BY_KEY[key]["label"]
+                    old, new = settings_mod.set_value(conn, key, new, user)
+                    changed.append(label)
+                    activity.log(conn, "settings_change", None,
+                                 detail=f"{label}: {settings_mod.display(key, old)} -> {settings_mod.display(key, new)}")
+            message = ("Saved: " + ", ".join(changed)) if changed else "Nothing changed."
+    values = settings_mod.all_values(conn)
+    groups = {}
+    for d in settings_mod.DEFINITIONS:
+        groups.setdefault(d["group"], []).append(d)
+    return render_template("settings.html", groups=groups, values=values, message=message, errors=errors,
+                           display=settings_mod.display,
+                           can_edit=bool(g.get("current_user") and g.current_user.get("is_admin")))
+
+
 @app.route("/activity")
 def activity_view():
     conn = get_db()

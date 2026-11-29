@@ -241,3 +241,54 @@ def purge_file_permanently(conn, file_id: int) -> None:
     conn.commit()
     _sync_dedup_group_resolution(conn, file_id)
     delete_event_if_empty(conn, row["event_id"])   # last file of an album purged -> the album goes too
+
+
+SPLIT_ORIGINAL_MARK = "split_remux_original"   # conversion_action on a trashed row holding a converted video's original
+
+
+def trash_original_only(conn, file_id: int, reason: str = "remux original") -> int | None:
+    """Sends a converted video's ORIGINAL to Trash while its .mp4 stays live. trash_file() can't do this: it trashes
+    both files of a row together. The original is split off into a row of its own (status 'trashed',
+    pre_trash_path = where it was), so it shows in Trash, Restore brings it back as its own video, and Empty Trash
+    purges it like anything else. The live row becomes a plain .mp4 video (current_path == conversion_output_path,
+    like one that needed no conversion). Used by 07_convert_videos ("Originals after conversion" setting). Returns the new trashed row's id, or None if there's nothing to split.
+    The caller is responsible for checking the .mp4 is a good copy first."""
+    import shutil
+    from pipeline.common.fsops import sha256_of
+    from webapp import activity, thumbnails
+
+    r = conn.execute("SELECT * FROM files WHERE id=?", (file_id,)).fetchone()
+    if not r or r["status"] in ("trashed", "purged") or not r["current_path"] or not r["conversion_output_path"] \
+            or r["current_path"] == r["conversion_output_path"]:
+        return None
+    orig, mp4 = Path(r["current_path"]), Path(r["conversion_output_path"])
+    if not orig.exists() or not mp4.exists() or config.TRASH_ROOT in orig.parents:
+        return None
+    dest = _trash_dest_for(conn, orig)
+    original_path, i = str(orig), 1
+    while conn.execute("SELECT 1 FROM files WHERE original_path=?", (original_path,)).fetchone():
+        original_path = f"{orig}#{i}"; i += 1
+    mp4_sha = sha256_of(mp4)
+    with conn:   # one transaction: committed before the file moves; a rerun of the maintenance script finishes it
+        conn.execute("UPDATE files SET current_path=?, ext='mp4', renamed_filename=?, size_bytes=?, sha256=?, "
+                     "updated_at=datetime('now') WHERE id=?",
+                     (str(mp4), mp4.name, mp4.stat().st_size, mp4_sha, file_id))
+        cur = conn.execute(
+            "INSERT INTO files (media_type, original_path, current_path, original_folder_name, size_bytes, sha256, ext, "
+            "status, capture_datetime, capture_date_source, mtime_raw, gps_lat, gps_lon, video_codec, audio_codec, "
+            "container, duration_seconds, width, height, conversion_action, event_id, renamed_filename, "
+            "pre_trash_path, family_root, error_message) "
+            "VALUES ('video',?,?,?,?,?,?,'trashed',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (original_path, str(dest), r["original_folder_name"], orig.stat().st_size, r["sha256"], r["ext"],
+             r["capture_datetime"], r["capture_date_source"], r["mtime_raw"], r["gps_lat"], r["gps_lon"],
+             r["video_codec"], r["audio_codec"], r["container"], r["duration_seconds"], r["width"], r["height"],
+             SPLIT_ORIGINAL_MARK, r["event_id"], orig.name, str(orig), r["family_root"],
+             f"original of converted file {file_id} (kept as {mp4.name})"))
+        new_id = cur.lastrowid
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    orig.rename(dest)
+    t = thumbnails.thumb_path(file_id)
+    if t.exists():
+        shutil.copy2(t, thumbnails.thumb_path(new_id))
+    activity.log(conn, "trash", new_id, detail=f"{reason} {orig.name} of file {file_id}; {mp4.name} kept")
+    return new_id

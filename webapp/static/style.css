@@ -418,3 +418,25 @@ video, img.full { max-width: 100%; border-radius: 10px; }
   grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 110px;
   overflow-x: auto; padding-bottom: 4px;
 }
+
+/* Settings page */
+.setting-row { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between;
+  padding: 12px 0; border-top: 1px solid var(--border); }
+.setting-row:first-of-type { border-top: none; }
+.setting-text { flex: 1 1 320px; min-width: 0; }
+.setting-text label { font-weight: 600; }
+.setting-help { margin: 4px 0 0; font-size: 13px; }
+.setting-changed { color: var(--text); }
+.setting-input { flex: 0 1 340px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.setting-input select, .setting-input input[type=number] { padding: 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--text); font: inherit; max-width: 100%; }
+.setting-input input[type=number] { width: 7em; }
+.setting-input input[type=checkbox] { width: 22px; height: 22px; }
+.settings-msg { color: var(--ok); }
+.settings-err { color: var(--danger); }
+@media (max-width: 640px) {
+  .setting-row { flex-direction: column; gap: 8px; }
+  .setting-text, .setting-input { flex: none; width: 100%; }
+  .setting-input select { width: 100%; }
+}
+.settings-form .card h2 { margin-top: 0; }

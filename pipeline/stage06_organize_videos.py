@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
 from pipeline.common import db
+from pipeline.common import settings
 from pipeline.common.fsops import crash_safe_move, reconcile_stuck_moves, unique_dest
 from pipeline.stage05_organize_photos import build_filename, writeback_exif_date
 
@@ -25,6 +26,7 @@ def main():
     args = parser.parse_args()
 
     with db.get_conn() as conn:
+        name_pattern = settings.get(conn, "file_name_pattern")   # Settings page "File names"
         db.stage_start(conn, STAGE_NAME)
         try:
             reconciled = reconcile_stuck_moves(conn, resume_status="metadata_done")
@@ -50,7 +52,7 @@ def main():
 
                 for r in rows:
                     src = Path(r["current_path"])
-                    filename = build_filename(r["capture_datetime"], r["current_path"], r["ext"])
+                    filename = build_filename(r["capture_datetime"], r["current_path"], r["ext"], name_pattern)
                     if r["is_scan_batch"]:
                         family_dir = (r["family_root"] or "unsorted").title()
                         dest_dir = config.HISTORICAL_ROOT / family_dir / r["label"]
