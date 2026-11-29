@@ -59,14 +59,15 @@
   <button class="ghost" id="selectAllBtn">Select all</button>
   <button class="primary" id="moveSelBtn" disabled>Move to album</button>
   <button class="ghost" id="dateSelBtn" disabled>Set date</button>
-  {% if event.media_type == 'photo' %}<button class="ghost" id="locationSelBtn" disabled>Set location</button>{% endif %}
+  {% if event.media_type in ('photo', 'video') %}<button class="ghost" id="locationSelBtn" disabled>Set location</button>{% endif %}
   <button class="danger" id="deleteSelBtn" disabled>Delete selected</button>
 </div>
 
 <button class="primary fab" id="selectFab">Select</button>
 
-{% if event.media_type == 'photo' %}
-<div class="location-dialog" id="locationPanel" hidden>
+{% if event.media_type in ('photo', 'video') %}
+{% set noun = 'video' if event.media_type == 'video' else 'photo' %}
+<div class="location-dialog" id="locationPanel" hidden data-noun="{{ noun }}">
   <div class="location-card">
     <h3 id="locationTitle">Set location</h3>
     <select id="locationSaved" hidden><option value="">Saved places&hellip;</option></select>
@@ -85,7 +86,7 @@
     <p class="muted" id="locationStatus"></p>
     <div class="location-actions">
       <button class="ghost" type="button" id="locationCancel">Cancel</button>
-      <button class="primary" id="locationSave" hidden>Save to photos</button>
+      <button class="primary" id="locationSave" hidden>Save to {{ noun }}s</button>
     </div>
   </div>
 </div>
@@ -246,8 +247,8 @@ deleteSelBtn.addEventListener("click", async () => {
   setSelectMode(false);
 });
 
-// Set location for the selected photos: look up an address, confirm the
-// spot on a map, then write it into each photo's GPS EXIF.
+// Set location for the selected photos or videos: look up an address,
+// confirm the spot on a map, then write it into each file's GPS metadata.
 const locationSelBtn = document.getElementById("locationSelBtn");
 if (locationSelBtn) {
   const panel = document.getElementById("locationPanel");
@@ -264,6 +265,8 @@ if (locationSelBtn) {
   let matches = [];
   let counts = { total: 0, missing: 0 };
   let ids = [];
+  const noun = panel.dataset.noun || "photo";
+  const plural = (n) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
   function showMatch() {
     const m = matches[matchEl.selectedIndex];
@@ -280,7 +283,7 @@ if (locationSelBtn) {
       ? `${has} of ${counts.total} already have a location` + (overwriteEl.checked ? " and will be replaced." : " and will be left alone.")
       : `None of the ${counts.total} have a location yet.`;
     overwriteRow.hidden = !has;
-    saveBtn.textContent = `Save to ${n} photo${n === 1 ? "" : "s"}`;
+    saveBtn.textContent = `Save to ${plural(n)}`;
     saveBtn.disabled = n === 0;
   }
 
@@ -295,7 +298,7 @@ if (locationSelBtn) {
   locationSelBtn.addEventListener("click", () => {
     ids = Array.from(selected).map(Number);
     if (!ids.length) return;
-    titleEl.textContent = `Set location for ${ids.length} photo${ids.length === 1 ? "" : "s"}`;
+    titleEl.textContent = `Set location for ${plural(ids.length)}`;
     overwriteEl.checked = false;
     closePanel();
     panel.hidden = false;
@@ -347,7 +350,9 @@ if (locationSelBtn) {
   saveBtn.addEventListener("click", async () => {
     const m = matches[matchEl.selectedIndex];
     saveBtn.disabled = true;
-    statusEl.textContent = "Writing location into photos\u2026 (lots of photos can take a minute)";
+    statusEl.textContent = noun === "video"
+      ? "Writing location into videos\u2026 (each video file is rewritten, so this can take a while)"
+      : "Writing location into photos\u2026 (lots of photos can take a minute)";
     const data = await postJSON("/files/set_location", {
       file_ids: ids, lat: m.lat, lon: m.lon, overwrite: overwriteEl.checked, place: addressEl.value.trim(),
     });

@@ -1,5 +1,7 @@
-"""Photo locations: look up a street address and write its coordinates into
-the GPS EXIF of the photos selected on an album page.
+"""Photo and video locations: look up a street address and write its
+coordinates into the files selected on an album page -- GPS EXIF for photos,
+the QuickTime GPSCoordinates tags (Keys and UserData, what phones and most
+players read) for videos.
 
 By default photos that already carry GPS (usually from the phone that took
 them) are left alone -- that fix is more precise than a street address --
@@ -23,6 +25,9 @@ import config
 
 DONE_STATUSES = ("moved", "converted", "remuxed", "skipped_ok")
 BATCH_SIZE = 400
+# exiftool rewrites a whole video to add a tag, so keep those batches small
+# enough to finish well inside one exiftool call's timeout.
+VIDEO_BATCH_SIZE = 10
 
 # OpenStreetMap's free geocoder. Its usage policy asks for an identifying
 # User-Agent and at most one request per second (a person typing an address
@@ -155,19 +160,25 @@ def _missing_gps(row) -> bool:
     return row["gps_lat"] is None or row["gps_lon"] is None or (row["gps_lat"] == 0 and row["gps_lon"] == 0)
 
 
-def _selected_photos(conn, file_ids: list[int]) -> list:
+def _selected_files(conn, file_ids: list[int]) -> list:
+    """Live photos and videos among file_ids. `path` is the file actually
+    kept and played -- for a converted video that's the .mp4, not the
+    original it was made from."""
     if not file_ids:
         return []
     marks = ",".join("?" * len(file_ids))
     return conn.execute(
-        f"SELECT id, current_path, gps_lat, gps_lon FROM files WHERE id IN ({marks}) "
-        f"AND media_type='photo' AND status IN {DONE_STATUSES}",
+        f"SELECT id, media_type, gps_lat, gps_lon, "
+        f"  CASE WHEN media_type='video' THEN COALESCE(conversion_output_path, current_path) "
+        f"       ELSE current_path END AS path "
+        f"FROM files WHERE id IN ({marks}) "
+        f"AND media_type IN ('photo','video') AND status IN {DONE_STATUSES}",
         list(file_ids),
     ).fetchall()
 
 
 def location_counts(conn, file_ids: list[int]) -> dict:
-    rows = _selected_photos(conn, file_ids)
+    rows = _selected_files(conn, file_ids)
     return {"total": len(rows), "missing": sum(1 for r in rows if _missing_gps(r))}
 
 
@@ -223,6 +234,21 @@ def _write_batch(paths: list[str], lat: float, lon: float) -> set[str]:
     return ok
 
 
+def _write_video_batch(paths: list[str], lat: float, lon: float) -> set[str]:
+    """Same as _write_batch, for videos. The value is "lat lon alt" with
+    signed degrees (-n); exiftool's read-back composites GPSLatitude /
+    GPSLongitude from it, so _read_back works unchanged. Tested on this
+    library's MP4s: the GPS reads back and the video still decodes end to
+    end at its original length."""
+    value = f"{lat} {lon} 0"
+    _run_exiftool(
+        ["-m", "-overwrite_original", "-P", "-n",
+         f"-Keys:GPSCoordinates={value}", f"-UserData:GPSCoordinates={value}"],
+        paths,
+    )
+    return _read_back(paths, lat, lon)
+
+
 def _read_back(paths: list[str], lat: float, lon: float) -> set[str]:
     result = _run_exiftool(["-j", "-n", "-GPSLatitude", "-GPSLongitude"], paths)
     try:
@@ -242,26 +268,31 @@ def _read_back(paths: list[str], lat: float, lon: float) -> set[str]:
 def set_files_location(conn, file_ids: list[int], lat: float, lon: float, overwrite: bool = False) -> tuple[bool, str]:
     if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
         return False, "invalid coordinates"
-    rows = _selected_photos(conn, file_ids)
+    rows = _selected_files(conn, file_ids)
     if not rows:
-        return False, "no photos selected"
+        return False, "no photos or videos selected"
     targets = [r for r in rows if overwrite or _missing_gps(r)]
     skipped = len(rows) - len(targets)
-    by_path = {r["current_path"]: r["id"] for r in targets if r["current_path"] and Path(r["current_path"]).exists()}
-    paths = list(by_path)
+    by_path = {r["path"]: r["id"] for r in targets if r["path"] and Path(r["path"]).exists()}
+    photo_paths = [r["path"] for r in targets if r["media_type"] == "photo" and r["path"] in by_path]
+    video_paths = [r["path"] for r in targets if r["media_type"] == "video" and r["path"] in by_path]
 
     written = 0
-    for i in range(0, len(paths), BATCH_SIZE):
-        ok = _write_batch(paths[i:i + BATCH_SIZE], lat, lon)
-        for p in ok:
-            conn.execute(
-                "UPDATE files SET gps_lat=?, gps_lon=?, updated_at=datetime('now') WHERE id=?",
-                (lat, lon, by_path[p]),
-            )
-        conn.commit()
-        written += len(ok)
+    for paths, size, write in ((photo_paths, BATCH_SIZE, _write_batch),
+                               (video_paths, VIDEO_BATCH_SIZE, _write_video_batch)):
+        for i in range(0, len(paths), size):
+            ok = write(paths[i:i + size], lat, lon)
+            for p in ok:
+                conn.execute(
+                    "UPDATE files SET gps_lat=?, gps_lon=?, updated_at=datetime('now') WHERE id=?",
+                    (lat, lon, by_path[p]),
+                )
+            conn.commit()
+            written += len(ok)
 
-    msg = f"Location saved to {written} photo(s)."
+    kinds = {r["media_type"] for r in rows}
+    noun = "file(s)" if len(kinds) > 1 else ("video(s)" if kinds == {"video"} else "photo(s)")
+    msg = f"Location saved to {written} {noun}."
     if skipped:
         msg += f" {skipped} already had a location and were left alone."
     failed = len(targets) - written

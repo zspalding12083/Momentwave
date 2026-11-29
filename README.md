@@ -46,9 +46,10 @@ box on the home network.
   Names are written back to the files (MWG regions), so other apps see them too. Live Photo clips
   (3 s or less) are matched to their photo and take its names; people in longer videos are tagged
   by hand in the viewer.
-- **GPS and maps.** Shows where each album was taken. You can set the location for a selection by
-  address or saved place, and fill in missing GPS from the same album. Live Photo clips with no GPS
-  take their photo's. Files without a location are marked on their thumbnails, and there are No GPS
+- **GPS and maps.** Shows where each album was taken. You can set the location for a selection of
+  photos or videos by address or saved place, and fill in missing GPS from the same album. Live
+  Photo clips with no GPS take their photo's. Files without a location are marked on their
+  thumbnails, and there are No GPS
   filters on Browse, album pages and Search.
 - **Search.** Search by person (several at once means "together"), place, album, or a plain
   description ("snow", "birthday cake"), using a local CLIP model. Videos are searched by their
