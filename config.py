@@ -52,6 +52,8 @@ FACE_THUMBS_ROOT = ORG_ROOT / "_face_thumbs"
 UNKNOWN_DATE_LABEL = "_unknown_date"
 
 DB_PATH = _path("MOMENTWAVE_DB", ORG_ROOT / "media_library.db")
+# Web app log: rotated at 5 MB, 3 old copies kept (webapp.log.1-.3).
+WEBAPP_LOG = _path("MOMENTWAVE_LOG", ORG_ROOT / "webapp.log")
 
 # Directories/paths under the source trees that must never be scanned as media.
 SKIP_DIR_NAMES = {"system volume information", "converted", "repaired", "organized"}

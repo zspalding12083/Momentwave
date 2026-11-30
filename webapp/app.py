@@ -6,6 +6,8 @@ Binds to config.WEBAPP_HOST (127.0.0.1 by default; 0.0.0.0 to reach it from a ph
 import calendar
 import datetime as dt
 import json
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 import re
 import socket
@@ -2184,7 +2186,40 @@ def lan_url(port: int) -> str:
     return f"http://{ip}:{port}"
 
 
+class _QuietAccessLog(logging.Filter):
+    """Drop the dev server's per-request line for successful requests (2xx/3xx).
+
+    Thumbnails and the dashboard's status poll produce thousands of these an
+    hour, which buried everything else in the log. 4xx/5xx requests and
+    everything else (tracebacks, startup lines) still get logged."""
+    def filter(self, record):
+        if record.name != "werkzeug" or not isinstance(record.args, tuple) or len(record.args) < 2:
+            return True
+        try:
+            return int(getattr(record.args[1], "value", record.args[1])) >= 400
+        except (TypeError, ValueError):
+            return True
+
+
+def setup_logging():
+    """Log to config.WEBAPP_LOG (rotated at 5 MB, 3 old copies, 20 MB max) and
+    to the console. force=True replaces any handler a library set up on
+    import, which otherwise writes every line twice."""
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S")
+    handlers = [logging.StreamHandler()]
+    try:
+        config.WEBAPP_LOG.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(config.WEBAPP_LOG, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"))
+    except OSError as e:
+        print(f"Not writing a log file ({config.WEBAPP_LOG}: {e})", file=sys.stderr)
+    for h in handlers:
+        h.setFormatter(fmt)
+        h.addFilter(_QuietAccessLog())
+    logging.basicConfig(level=logging.INFO, handlers=handlers, force=True)
+
+
 if __name__ == "__main__":
+    setup_logging()
     db.init_db()
     print(f"Momentwave running at http://{config.WEBAPP_HOST}:{config.WEBAPP_PORT}"
           + (f" (on this network: {lan_url(config.WEBAPP_PORT)})" if config.WEBAPP_HOST == "0.0.0.0" else ""))

@@ -151,6 +151,7 @@ New photos later: drop new folders into the source folders and press **Rescan** 
 | `MOMENTWAVE_SOURCE_PICS` / `_VIDEOS` | `<home>/import/pics`, `<home>/import/videos` | folders to import from |
 | `MOMENTWAVE_LIBRARY` | `<home>/library` | the organized library, database, thumbnails, trash |
 | `MOMENTWAVE_BIND` / `MOMENTWAVE_PORT` | `127.0.0.1` / `8420` | where the web app listens |
+| `MOMENTWAVE_LOG` | `<library>/webapp.log` | web app log; rotates at 5 MB, keeps 3 old copies |
 | `MOMENTWAVE_BEHIND_PROXY` | off | trust one reverse proxy's `X-Forwarded-*`; turns on Secure cookies |
 | `MOMENTWAVE_SECURE_COOKIES` | = behind proxy | send the login cookie over HTTPS only |
 | `MOMENTWAVE_FAMILIES` | empty | optional names of `historical/<family>/` scan archives |
