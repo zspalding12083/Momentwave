@@ -4,6 +4,30 @@
 {% block content %}
 <h1>Momentwave</h1>
 
+{% if checksums and (checksums.problems or checksums.stale) %}
+<div class="card health-banner" role="alert">
+  {% if checksums.problems %}
+  {% set n = checksums.problems|length %}
+  <strong>File check: {{ n }} file{{ 's' if n != 1 }} need{{ 's' if n == 1 }} attention</strong>
+  <p class="muted">The checksum check found these. CORRUPT means the bytes changed while nothing wrote to the file
+    (restore it from your backup). SUSPICIOUS means the bytes changed but the file's dates were kept; check it, then
+    accept it (<code>tools/checksums.py --accept ID</code>) or restore it. See the README, "File checks".</p>
+  <ul>
+    {% for p in checksums.problems[:10] %}
+    <li><span class="badge status-failed">{{ p.kind }}</span>
+      {% if p.role == 'main' %}<a href="{{ url_for('full_file', file_id=p.file_id) }}">file {{ p.file_id }}</a>{% else %}file {{ p.file_id }} (converted video's original){% endif %}
+      <span class="muted">{{ p.path }} &middot; since {{ p.detected_at[:10] }}</span></li>
+    {% endfor %}
+    {% if n > 10 %}<li class="muted">&hellip;and {{ n - 10 }} more (<code>python3 tools/checksums.py --report</code>)</li>{% endif %}
+  </ul>
+  {% endif %}
+  {% if checksums.stale %}
+  <strong>File check hasn't run {{ 'since ' ~ checksums.last_run[:10] if checksums.last_run else 'yet' }}</strong>
+  <p class="muted">It's meant to run weekly from cron (see the README). Check <code>crontab -l</code>.</p>
+  {% endif %}
+</div>
+{% endif %}
+
 <h2>Library</h2>
 <div class="stat-grid">
   <div class="stat"><div class="num" data-count="photos">{{ counts.photos }}</div><div class="label">Photos in library</div></div>

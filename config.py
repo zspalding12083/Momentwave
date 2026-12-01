@@ -54,6 +54,10 @@ UNKNOWN_DATE_LABEL = "_unknown_date"
 DB_PATH = _path("MOMENTWAVE_DB", ORG_ROOT / "media_library.db")
 # Web app log: rotated at 5 MB, 3 old copies kept (webapp.log.1-.3).
 WEBAPP_LOG = _path("MOMENTWAVE_LOG", ORG_ROOT / "webapp.log")
+# File checksums (tools/checksums.py) -- its own database, so it survives if media_library.db is damaged.
+CHECKSUM_DB = _path("MOMENTWAVE_CHECKSUM_DB", ORG_ROOT / "file_checksums.db")
+# Email alert settings (SMTP login); chmod 600, also editable on the Settings page.
+ALERTS_ENV = _path("MOMENTWAVE_ALERTS", Path.home() / ".config" / "momentwave" / "alerts.env")
 
 # Directories/paths under the source trees that must never be scanned as media.
 SKIP_DIR_NAMES = {"system volume information", "converted", "repaired", "organized"}

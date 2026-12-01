@@ -11,6 +11,7 @@ from logging.handlers import RotatingFileHandler
 import os
 import re
 import socket
+import sqlite3
 from collections import defaultdict
 import subprocess
 import sys
@@ -23,6 +24,7 @@ from flask import (Flask, abort, g, jsonify, redirect, render_template, render_t
 
 import config
 from pipeline.common import db
+from pipeline.common import alerts
 from pipeline.common import settings as settings_mod
 from webapp import activity, auth, bulk_dedup, clip_search, faces_ops, geo_ops, move_ops, photo_edit, share_ops, thumbnails, trash_ops
 
@@ -283,6 +285,32 @@ def api_rescan():
 
 
 # ---------------------------------------------------------------- dashboard
+CHECKSUM_DB = config.CHECKSUM_DB
+CHECKSUM_STALE_DAYS = 10   # meant to run weekly from cron (README); warn if it hasn't for longer than that
+
+
+def checksum_status():
+    """Open problems from tools/checksums.py's record (bit rot, missing
+    files), for the dashboard banner. None when there's no record yet.
+    Read-only and cheap: the problems table is tiny."""
+    if not CHECKSUM_DB.exists():
+        return None
+    try:
+        ck = sqlite3.connect(f"file:{CHECKSUM_DB}?mode=ro", uri=True, timeout=2)
+        problems = ck.execute(
+            "SELECT file_id, role, path, kind, detected_at FROM problems "
+            "WHERE resolved_at IS NULL ORDER BY detected_at").fetchall()
+        last = ck.execute("SELECT finished FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+        ck.close()
+    except sqlite3.Error:
+        return None
+    last_run = last[0] if last else None
+    stale = (not last_run or
+             dt.datetime.fromisoformat(last_run) < dt.datetime.now() - dt.timedelta(days=CHECKSUM_STALE_DAYS))
+    return {"problems": [dict(file_id=r[0], role=r[1], path=r[2], kind=r[3], detected_at=r[4]) for r in problems],
+            "last_run": last_run, "stale": stale}
+
+
 @app.route("/")
 def dashboard():
     conn = get_db()
@@ -292,6 +320,7 @@ def dashboard():
     return render_template(
         "dashboard.html", stages=stages, counts=counts, review_counts=review_counts,
         otd_day=today, otd_list=on_this_day_groups(conn, today),
+        checksums=checksum_status(),
     )
 
 
@@ -2150,13 +2179,90 @@ def settings_view():
                     activity.log(conn, "settings_change", None,
                                  detail=f"{label}: {settings_mod.display(key, old)} -> {settings_mod.display(key, new)}")
             message = ("Saved: " + ", ".join(changed)) if changed else "Nothing changed."
+    return _render_settings(conn, message=message, errors=errors)
+
+
+def _is_admin():
+    return bool(g.get("current_user") and g.current_user.get("is_admin"))
+
+
+def _render_settings(conn, message=None, errors=(), alert_message=None, alert_errors=()):
     values = settings_mod.all_values(conn)
     groups = {}
     for d in settings_mod.DEFINITIONS:
         groups.setdefault(d["group"], []).append(d)
+    alert_view = None
+    if _is_admin():   # mail addresses and server settings are for admins only
+        cfg = alerts.load()
+        alert_view = {"cfg": {k: v for k, v in cfg.items() if k != "SMTP_PASSWORD"},
+                      "has_password": bool(cfg.get("SMTP_PASSWORD")),
+                      "enabled": alerts.enabled(cfg), "not_ready": alerts.problems(cfg),
+                      "fields": alerts.FIELDS, "checks": checksum_status(), "summary": _checksum_summary()}
     return render_template("settings.html", groups=groups, values=values, message=message, errors=errors,
-                           display=settings_mod.display,
-                           can_edit=bool(g.get("current_user") and g.current_user.get("is_admin")))
+                           display=settings_mod.display, can_edit=_is_admin(),
+                           alert=alert_view, alert_message=alert_message, alert_errors=alert_errors)
+
+
+def _checksum_summary():
+    """Files on record and the last run's numbers, for the Settings page."""
+    if not CHECKSUM_DB.exists():
+        return None
+    try:
+        ck = sqlite3.connect(f"file:{CHECKSUM_DB}?mode=ro", uri=True, timeout=2)
+        files, = ck.execute("SELECT count(*) FROM checksums").fetchone()
+        last = ck.execute("SELECT finished, summary FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+        ck.close()
+    except sqlite3.Error:
+        return None
+    return {"files": files, "last_run": last[0] if last else None,
+            "last": json.loads(last[1]) if last else {}}
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@app.route("/settings/alerts", methods=["POST"])
+def settings_alerts():
+    """Save the email-alert settings (pipeline/common/alerts.py -> config.ALERTS_ENV). Admin only.
+    A blank password field keeps the saved one; the saved one is never sent to the browser.
+    The "Save and send test email" button posts here with test=1."""
+    if not _is_admin():
+        abort(403)
+    conn = get_db()
+    f = request.form
+    cfg = alerts.load()
+    new = dict(cfg)
+    new["ALERTS_ENABLED"] = "1" if f.get("ALERTS_ENABLED") == "on" else "0"
+    for key in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "ALERT_TO", "ALERT_FROM"):
+        new[key] = (f.get(key) or "").strip()
+    if f.get("SMTP_PASSWORD"):
+        new["SMTP_PASSWORD"] = f.get("SMTP_PASSWORD").strip()
+    elif f.get("clear_password") == "on":
+        new["SMTP_PASSWORD"] = ""
+    errors = []
+    if any(c in v for v in new.values() for c in "\r\n"):
+        errors.append("Settings can't contain line breaks.")
+    if not new["SMTP_PORT"].isdigit() or not 1 <= int(new["SMTP_PORT"]) <= 65535:
+        errors.append("Port must be a number from 1 to 65535.")
+    for key, label in (("SMTP_USER", "Sign-in"), ("ALERT_TO", "Send alerts to"), ("ALERT_FROM", "From address")):
+        if new[key] and not _EMAIL_RE.match(new[key]):
+            errors.append(f"{label} doesn't look like an email address.")
+    if errors:
+        return _render_settings(conn, alert_errors=errors)
+    changed = [label for key, label, _ in alerts.FIELDS if new.get(key, "") != cfg.get(key, "")]
+    if changed:
+        alerts.save(new)
+        # Field names only: never the password, and no addresses in the activity log either.
+        activity.log(conn, "settings_change", None, detail="Email alerts: changed " + ", ".join(changed))
+    message = ("Saved: " + ", ".join(changed) + ".") if changed else "Nothing changed."
+    if f.get("test") == "1":
+        try:
+            alerts.send("Momentwave: test alert",
+                        "Test email from the web app's Settings page. Alerts will arrive like this.", new)
+            message += f" Test email sent to {new['ALERT_TO']}."
+        except Exception as e:
+            return _render_settings(conn, alert_message=message, alert_errors=[f"Test email failed: {e}"])
+    return _render_settings(conn, alert_message=message)
 
 
 @app.route("/activity")

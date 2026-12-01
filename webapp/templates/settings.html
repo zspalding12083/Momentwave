@@ -52,4 +52,77 @@
   </div>
   {% endif %}
 </form>
+
+{% if alert %}
+{% set c = alert.cfg %}
+<h2 id="alerts">File check and email alerts</h2>
+<p class="muted">The checksum check (<code>tools/checksums.py</code>, run weekly from cron; see the README) re-reads
+  every file in the library to catch files that have silently gone bad, gone missing or become unreadable. When it finds
+  something it shows a banner on the dashboard and, if turned on here, sends an email. Only admins can see this section.</p>
+
+<section class="card">
+  <h2>Last check</h2>
+  {% if alert.summary and alert.summary.last_run %}
+  {% set l = alert.summary.last %}
+  <p>{{ "{:,}".format(alert.summary.files) }} files on record. Last run {{ alert.summary.last_run.replace('T', ' ')[:16] }}:
+    {{ "{:,}".format(l.verified or 0) }} verified, {{ "{:,}".format(l.new or 0) }} new, {{ "{:,}".format(l.edited or 0) }} edited
+    ({{ l.gb_hashed }} GB in {{ l.minutes }} min).</p>
+  {% set n = alert.checks.problems|length if alert.checks else 0 %}
+  <p>{% if n %}<span class="settings-err">{{ n }} open problem{{ 's' if n != 1 }}; see the dashboard.</span>
+     {% else %}<span class="settings-msg">No open problems.</span>{% endif %}</p>
+  {% else %}
+  <p class="muted">The check hasn't run yet: <code>python3 tools/checksums.py</code> builds the first record.</p>
+  {% endif %}
+</section>
+
+{% if alert_message %}<p class="settings-msg" role="status">{{ alert_message }}</p>{% endif %}
+{% for e in alert_errors %}<p class="settings-err" role="alert">{{ e }}</p>{% endfor %}
+
+<form method="post" action="{{ url_for('settings_alerts') }}#alerts" class="settings-form" autocomplete="off">
+  <section class="card">
+    <h2>Email alerts</h2>
+    {% if alert.not_ready %}<p class="settings-err">Email can't be sent yet: {{ alert.not_ready|join(' ') }}</p>{% endif %}
+    <div class="setting-row">
+      <div class="setting-text"><label for="a_enabled">Send email alerts</label>
+        <p class="muted setting-help">When the weekly check finds a problem, or fails to run. Nothing is sent when all is well.</p></div>
+      <div class="setting-input"><input id="a_enabled" name="ALERTS_ENABLED" type="checkbox" {% if alert.enabled %}checked{% endif %}></div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text"><label for="a_to">Send alerts to</label></div>
+      <div class="setting-input"><input id="a_to" name="ALERT_TO" type="email" value="{{ c.ALERT_TO }}"></div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text"><label for="a_host">Mail server</label>
+        <p class="muted setting-help">This computer can't send email by itself (internet providers' home addresses are
+          blocked by most mail services), so alerts go out through your own email account. For iCloud:
+          smtp.mail.me.com, port 587.</p></div>
+      <div class="setting-input"><input id="a_host" name="SMTP_HOST" type="text" value="{{ c.SMTP_HOST }}">
+        <input id="a_port" name="SMTP_PORT" type="number" min="1" max="65535" value="{{ c.SMTP_PORT }}" aria-label="Port"></div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text"><label for="a_user">Sign-in</label>
+        <p class="muted setting-help">The email account alerts are sent from.</p></div>
+      <div class="setting-input"><input id="a_user" name="SMTP_USER" type="email" value="{{ c.SMTP_USER }}" autocomplete="off"></div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text"><label for="a_pw">Password</label>
+        <p class="muted setting-help">For iCloud, an app-specific password (account.apple.com &rarr; Sign-In and Security
+          &rarr; App-Specific Passwords), not your Apple ID password.
+          {% if alert.has_password %}A password is saved; leave this blank to keep it.{% endif %}</p></div>
+      <div class="setting-input"><input id="a_pw" name="SMTP_PASSWORD" type="password" value=""
+          placeholder="{{ 'saved (unchanged)' if alert.has_password else 'not set' }}" autocomplete="new-password">
+        {% if alert.has_password %}<label class="muted"><input type="checkbox" name="clear_password"> Remove saved password</label>{% endif %}</div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text"><label for="a_from">From address</label>
+        <p class="muted setting-help">Usually the same as the sign-in. Blank uses the sign-in.</p></div>
+      <div class="setting-input"><input id="a_from" name="ALERT_FROM" type="email" value="{{ c.ALERT_FROM }}"></div>
+    </div>
+  </section>
+  <div class="actionbar">
+    <button class="primary" type="submit">Save alert settings</button>
+    <button class="ghost" type="submit" name="test" value="1">Save and send test email</button>
+  </div>
+</form>
+{% endif %}
 {% endblock %}

@@ -449,6 +449,9 @@ video, img.full { max-width: 100%; border-radius: 10px; }
 .setting-input select, .setting-input input[type=number] { padding: 8px; border-radius: 8px; border: 1px solid var(--border);
   background: var(--panel); color: var(--text); font: inherit; max-width: 100%; }
 .setting-input input[type=number] { width: 7em; }
+.setting-input input[type=text], .setting-input input[type=email], .setting-input input[type=password] {
+  flex: 1 1 14em; min-width: 0; padding: 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--text); font: inherit; }
 .setting-input input[type=checkbox] { width: 22px; height: 22px; }
 .settings-msg { color: var(--ok); }
 .settings-err { color: var(--danger); }
@@ -458,3 +461,10 @@ video, img.full { max-width: 100%; border-radius: 10px; }
   .setting-input select { width: 100%; }
 }
 .settings-form .card h2 { margin-top: 0; }
+
+/* Dashboard: checksum check problems (maintenance/checksums.py) */
+.health-banner { border-left: 4px solid var(--danger); margin-bottom: 20px; }
+.health-banner p { margin: 6px 0 10px; }
+.health-banner ul { margin: 0; padding-left: 18px; }
+.health-banner li { margin: 4px 0; overflow-wrap: anywhere; }
+.health-banner + .health-banner, .health-banner strong + p + strong { display: block; margin-top: 10px; }

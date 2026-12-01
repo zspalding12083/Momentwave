@@ -152,6 +152,8 @@ New photos later: drop new folders into the source folders and press **Rescan** 
 | `MOMENTWAVE_LIBRARY` | `<home>/library` | the organized library, database, thumbnails, trash |
 | `MOMENTWAVE_BIND` / `MOMENTWAVE_PORT` | `127.0.0.1` / `8420` | where the web app listens |
 | `MOMENTWAVE_LOG` | `<library>/webapp.log` | web app log; rotates at 5 MB, keeps 3 old copies |
+| `MOMENTWAVE_CHECKSUM_DB` | `<library>/file_checksums.db` | checksum record of every file (File checks) |
+| `MOMENTWAVE_ALERTS` | `~/.config/momentwave/alerts.env` | email alert settings (SMTP login), also on the Settings page |
 | `MOMENTWAVE_BEHIND_PROXY` | off | trust one reverse proxy's `X-Forwarded-*`; turns on Secure cookies |
 | `MOMENTWAVE_SECURE_COOKIES` | = behind proxy | send the login cookie over HTTPS only |
 | `MOMENTWAVE_FAMILIES` | empty | optional names of `historical/<family>/` scan archives |
@@ -163,6 +165,34 @@ the web app instead (top menu, then Settings) and stored in the database.
 
 Saved places (one-tap locations in the Set location dialog) go in
 `<library>/saved_places.json`. See `saved_places.example.json`.
+
+### File checks (bit rot)
+
+Most Linux filesystems (ext4, for one) don't checksum file contents, so a photo that silently goes
+bad on disk goes unnoticed until you open it, and by then your backup may hold the bad copy too.
+`tools/checksums.py` keeps a SHA-256 of every file in the library and re-checks them:
+
+```bash
+python3 tools/checksums.py                  # first run hashes everything (~3 min per 500 GB on an SSD)
+python3 tools/checksums.py --report         # open problems, changes nothing
+python3 tools/checksums.py --accept FILE_ID # a flagged file was changed on purpose: take its new hash
+```
+
+Problems it reports: **CORRUPT** (the bytes changed but nothing wrote to the file: restore it from
+backup), **SUSPICIOUS** (the bytes changed but the file kept its dates: look, then accept or
+restore), **MISSING** and **UNREADABLE**. Edits made by Momentwave itself (GPS, face tags, rotation)
+are recognised as edits, not rot. Open problems show as a banner on the dashboard.
+
+Run it weekly from cron, and add `--email` to be emailed when it finds something. Set up the mail
+account on the Settings page (admins) and use its test button. A home server usually can't send mail
+directly, so it signs in to a real mail account (iCloud, Gmail...) with an app-specific password.
+
+```
+30 3 * * 0 cd /path/to/momentwave && flock -n /tmp/momentwave-checksums.lock python3 tools/checksums.py --email >> /path/to/library/_checksum_reports/cron.log 2>&1
+```
+
+Run a full check before copying the library to a new disk, not after: a copy gives every file a new
+inode, so the next run treats everything as edited.
 
 ### Reaching it from outside your home
 
