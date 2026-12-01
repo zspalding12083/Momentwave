@@ -15,7 +15,7 @@ _DUMMY_HASH = generate_password_hash("not-a-real-password")
 
 def list_users(conn):
     return conn.execute(
-        "SELECT id, username, display_name, is_admin, created_at, last_login_at FROM users ORDER BY username"
+        "SELECT id, username, display_name, is_admin, read_only, created_at, last_login_at FROM users ORDER BY username"
     ).fetchall()
 
 
@@ -35,7 +35,8 @@ def validate(username: str | None = None, password: str | None = None) -> str | 
     return None
 
 
-def create_user(conn, username: str, password: str, display_name: str | None = None, is_admin: bool = False):
+def create_user(conn, username: str, password: str, display_name: str | None = None, is_admin: bool = False,
+                read_only: bool = False):
     username = username.strip()
     err = validate(username, password)
     if err:
@@ -43,8 +44,9 @@ def create_user(conn, username: str, password: str, display_name: str | None = N
     if get_user_by_name(conn, username):
         raise ValueError(f'The username "{username}" is already taken.')
     cur = conn.execute(
-        "INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?)",
-        (username, (display_name or username).strip() or username, generate_password_hash(password), int(is_admin)),
+        "INSERT INTO users (username, display_name, password_hash, is_admin, read_only) VALUES (?, ?, ?, ?, ?)",
+        (username, (display_name or username).strip() or username, generate_password_hash(password), int(is_admin),
+         int(bool(read_only) and not is_admin)),
     )
     conn.commit()
     return cur.lastrowid
@@ -58,10 +60,30 @@ def set_password(conn, user_id: int, password: str) -> None:
     conn.commit()
 
 
+ROLES = {"admin": "Admin", "member": "Member", "viewer": "View only"}
+
+
+def role_of(user) -> str:
+    """'admin' (everything), 'member' (browse and edit) or 'viewer' (browse only)."""
+    if user["is_admin"]:
+        return "admin"
+    return "viewer" if user["read_only"] else "member"
+
+
+def set_role(conn, user_id: int, role: str) -> None:
+    if role not in ROLES:
+        raise ValueError("Unknown role.")
+    if role != "admin" and _admin_count(conn, exclude=user_id) == 0:
+        raise ValueError("There must be at least one admin.")
+    conn.execute("UPDATE users SET is_admin=?, read_only=? WHERE id=?",
+                 (int(role == "admin"), int(role == "viewer"), user_id))
+    conn.commit()
+
+
 def set_admin(conn, user_id: int, is_admin: bool) -> None:
     if not is_admin and _admin_count(conn, exclude=user_id) == 0:
         raise ValueError("There must be at least one admin.")
-    conn.execute("UPDATE users SET is_admin=? WHERE id=?", (int(is_admin), user_id))
+    conn.execute("UPDATE users SET is_admin=?, read_only=0 WHERE id=?", (int(is_admin), user_id))
     conn.commit()
 
 

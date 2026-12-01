@@ -74,6 +74,11 @@ def init_app(app, get_db_func):
                 g.current_user = dict(row)
             else:
                 session.clear()
+        if g.current_user and g.current_user.get("read_only") \
+                and request.method not in ("GET", "HEAD", "OPTIONS") and request.endpoint not in VIEW_ONLY_ALLOWED:
+            # View-only accounts can look at everything but change nothing. Every change in the
+            # app is a POST, so refusing them here covers all of it, whatever the page shows.
+            return jsonify({"ok": False, "error": "This is a view-only account: it can't change anything."}), 403
         if g.current_user is None:
             if request.path.startswith(("/api/", "/files/", "/faces/", "/duplicates/", "/trash/")) \
                     or request.method != "GET":
@@ -83,7 +88,14 @@ def init_app(app, get_db_func):
 
     @app.context_processor
     def _inject_user():
-        return {"current_user": g.get("current_user")}
+        u = g.get("current_user")
+        return {"current_user": u, "view_only": bool(u and u.get("read_only")),
+                "role_of": users.role_of, "roles": users.ROLES}
+
+
+# The only changes a view-only account may make: signing out, and its own password
+# (users_password only lets non-admins change their own).
+VIEW_ONLY_ALLOWED = {"auth.logout", "auth.users_password"}
 
 
 def _safe_next(target: str | None) -> str:
@@ -153,7 +165,8 @@ def users_add():
     f = request.form
     return _act(
         lambda: users.create_user(get_db(), f.get("username", ""), f.get("password", ""),
-                                  f.get("display_name"), bool(f.get("is_admin"))),
+                                  f.get("display_name"), f.get("role") == "admin" or bool(f.get("is_admin")),
+                                  f.get("role") == "viewer"),
         ok=f'Added {f.get("username", "").strip()}.',
     )
 
@@ -178,6 +191,12 @@ def users_password(user_id):
 def users_admin(user_id):
     _require_admin()
     return _act(users.set_admin, get_db(), user_id, request.form.get("is_admin") == "1", ok="Updated.")
+
+
+@bp.route("/users/<int:user_id>/role", methods=["POST"])
+def users_role(user_id):
+    _require_admin()
+    return _act(users.set_role, get_db(), user_id, request.form.get("role", ""), ok="Updated.")
 
 
 @bp.route("/users/<int:user_id>/delete", methods=["POST"])

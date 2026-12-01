@@ -7,9 +7,9 @@
 <h1 id="personName">{{ person_name }}</h1>
 {% import "_tile_badges.html" as badges %}
 {% set n_videos = files | selectattr('media_type', 'equalto', 'video') | list | length %}
-<p class="muted">{{ files|length - n_videos }} photos{% if n_videos %} &middot; {{ n_videos }} videos{% endif %} &middot; <a href="#" id="renameBtn">Rename</a></p>
+<p class="muted">{{ files|length - n_videos }} photos{% if n_videos %} &middot; {{ n_videos }} videos{% endif %} <span class="view-only-hide">&middot; <a href="#" id="renameBtn">Rename</a></span></p>
 
-<p class="muted">Tap &#9733; on a photo to use that face as this person's thumbnail on the Faces page. Tap &#10005; to remove a wrong tag.</p>
+<p class="muted view-only-hide">Tap &#9733; on a photo to use that face as this person's thumbnail on the Faces page. Tap &#10005; to remove a wrong tag.</p>
 <div class="grid" id="grid">
   {% for f in files %}
   <div class="tile" data-file-id="{{ f.id }}" data-media="{{ f.media_type }}" tabindex="0" role="button">

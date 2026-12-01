@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS users (
     display_name  TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     is_admin      INTEGER NOT NULL DEFAULT 0,
+    read_only     INTEGER NOT NULL DEFAULT 0,   -- view-only account: can look, can't change anything
     created_at    TEXT NOT NULL DEFAULT (datetime('now')),
     last_login_at TEXT
 );
@@ -295,6 +296,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         # photos, so settled groups aren't re-created or re-opened.
         conn.execute("ALTER TABLE events ADD COLUMN skip_similar INTEGER NOT NULL DEFAULT 0")
     conn.commit()
+
+    user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    if user_cols and "read_only" not in user_cols:
+        # View-only accounts (say, teenagers who should see the photos but not change them).
+        # webapp/auth.py refuses every change request from them.
+        conn.execute("ALTER TABLE users ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0")
 
 
 def init_db() -> None:

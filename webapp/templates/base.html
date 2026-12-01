@@ -11,19 +11,23 @@
   <meta name="theme-color" content="#e0727a">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ static_version }}">
 </head>
-<body>
+<body{% if view_only %} class="view-only"{% endif %}>
   <nav class="topnav">
     <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    {% if not view_only %}
     <a href="{{ url_for('duplicates_list') }}">Duplicates</a>
     <a href="{{ url_for('review_category', category='meme') }}">Review</a>
+    {% endif %}
     <a href="{{ url_for('browse_events') }}">Browse</a>
     <a href="{{ url_for('on_this_day') }}">On this day</a>
     <a href="{{ url_for('search_view') }}">Search</a>
     <a href="{{ url_for('faces_overview') }}">Faces</a>
+    {% if not view_only %}
     <a href="{{ url_for('trash_view') }}">Trash</a>
     <a href="{{ url_for('activity_view') }}">Activity</a>
     <a href="{{ url_for('shares_view') }}">Shared</a>
     <a href="{{ url_for('settings_view') }}">Settings</a>
+    {% endif %}
     {% if current_user %}
     <span style="margin-left:auto; display:flex; align-items:center; gap:4px;">
       {% if current_user.is_admin %}<a href="{{ url_for('auth.users_page') }}">Accounts</a>{% endif %}

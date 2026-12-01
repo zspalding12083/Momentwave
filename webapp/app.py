@@ -975,7 +975,7 @@ def browse_scan_events():
         "  FROM events e WHERE e.is_scan_batch=1"
         # Empty "To-Sort..." holding albums stay listed so there's always a
         # place to move unsorted scans into, even before the first one lands.
-        ") WHERE live_count > 0 OR instr(label, 'To-Sort')=1 "
+        f") WHERE live_count > 0 OR {trash_ops.HOLDING_ALBUM_SQL} "
         "ORDER BY family_root IS NULL, family_root ASC, label ASC"
     ).fetchall()
     # Split by family archive (historical/<family>/ in the source tree):
@@ -1283,7 +1283,7 @@ def api_events():
         f"FROM events e WHERE media_type=?) "
         # ...except empty historical "To-Sort..." holding albums, kept so
         # unsorted scans always have somewhere to go.
-        f"WHERE live_count > 0 OR (is_scan_batch=1 AND instr(label, 'To-Sort')=1) "
+        f"WHERE live_count > 0 OR (is_scan_batch=1 AND {trash_ops.HOLDING_ALBUM_SQL}) "
         f"ORDER BY label",
         (media_type,),
     ).fetchall()

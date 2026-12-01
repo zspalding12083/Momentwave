@@ -470,3 +470,12 @@ video, img.full { max-width: 100%; border-radius: 10px; }
 .health-banner + .health-banner, .health-banner strong + p + strong { display: block; margin-top: 10px; }
 .stat.file-check .num.good { color: var(--ok); }
 .stat.file-check .num.bad { color: var(--danger); }
+
+/* View-only accounts (webapp/auth.py refuses their changes anyway): hide the controls that edit. */
+body.view-only #selectModeBtn, body.view-only .fab, body.view-only #selectBar, body.view-only #renameBtn,
+body.view-only #setDateBtn, body.view-only .cover-btn, body.view-only .untag-btn, body.view-only #nameBar,
+body.view-only #mergeBar, body.view-only #ignoreSingletonsBtn, body.view-only #rescanBtn,
+body.view-only #lbAddFaceBtn, body.view-only #lbTagPersonBtn, body.view-only #lbRotateCcwBtn,
+body.view-only #lbRotateCwBtn, body.view-only #lbShareBtn, body.view-only #lbCoverBtn, body.view-only #lbKeepAllBtn,
+body.view-only #lbDeleteBtn, body.view-only #faceNamePopup, body.view-only .lb-name-chip button,
+body.view-only .view-only-hide { display: none !important; }

@@ -97,6 +97,8 @@ weekly file check, and how scanned prints of old family photos are handled.
   your other devices.
 - Only admins can empty the Trash (permanent delete), start a rescan, or resolve every duplicate at
   once.
+- **View-only accounts** (say, for children) can browse, search and watch everything but can't change,
+  delete or share anything. The server refuses their changes; the buttons are hidden too.
 - Share links serve a metadata-stripped copy, never the original, and expire (after 30 days unless
   you pick otherwise). If a copy can't be cleaned, the link shows nothing.
 - See [docs/SECURITY.md](docs/SECURITY.md) for the security review and how to put Momentwave on the

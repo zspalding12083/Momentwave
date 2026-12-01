@@ -8,6 +8,7 @@ point of deleting a duplicate video. Same plan->move->commit ordering as
 common/fsops.crash_safe_move: DB says where a file is going before it
 physically is, so a crash mid-batch never loses track of anything.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -46,6 +47,17 @@ def _cleanup_if_empty(folder: Path) -> None:
         pass  # not empty (race with another file landing there) or already gone
 
 
+# "To-Sort" holding albums for scans stay even when empty, so there's always a place to move
+# unsorted prints into. A scan folder named To-Sort comes in as "To Sort" (folder names are
+# humanized), so spaces, hyphens, underscores and case don't matter.
+HOLDING_ALBUM_RE = re.compile(r"^to[\s_-]*sort", re.I)
+HOLDING_ALBUM_SQL = "lower(replace(replace(label, ' ', '-'), '_', '-')) LIKE 'to-sort%'"
+
+
+def is_holding_album(label) -> bool:
+    return bool(label and HOLDING_ALBUM_RE.match(label))
+
+
 def delete_event_if_empty(conn, event_id) -> bool:
     """Removes empty albums. Deletes the album row (and its now-empty folder) once
     nothing in it is live OR waiting in Trash -- a trashed file keeps its event_id so Restore can put it back, so an
@@ -55,7 +67,7 @@ def delete_event_if_empty(conn, event_id) -> bool:
     if event_id is None:
         return False
     e = conn.execute("SELECT id, label, media_type, is_scan_batch FROM events WHERE id=?", (event_id,)).fetchone()
-    if not e or e["label"].startswith("To-Sort"):
+    if not e or is_holding_album(e["label"]):
         return False
     if conn.execute("SELECT 1 FROM files WHERE event_id=? AND status != 'purged' LIMIT 1", (event_id,)).fetchone():
         return False

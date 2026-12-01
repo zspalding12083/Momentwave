@@ -14,7 +14,7 @@
   <tr>
     <td>{{ u.username }}</td>
     <td>{{ u.display_name }}</td>
-    <td>{{ 'Admin' if u.is_admin else 'Member' }}</td>
+    <td>{{ roles[role_of(u)] }}</td>
     <td class="muted">{{ u.last_login_at or 'never' }}</td>
     <td>
       <form method="post" action="{{ url_for('auth.users_password', user_id=u.id) }}" style="display:inline-flex; gap:6px; flex-wrap:wrap">
@@ -29,9 +29,12 @@
         <button class="ghost" type="submit">Set password</button>
       </form>
       {% if current_user.is_admin %}
-      <form method="post" action="{{ url_for('auth.users_admin', user_id=u.id) }}" style="display:inline">
-        <input type="hidden" name="is_admin" value="{{ 0 if u.is_admin else 1 }}">
-        <button class="ghost" type="submit">{{ 'Make member' if u.is_admin else 'Make admin' }}</button>
+      <form method="post" action="{{ url_for('auth.users_role', user_id=u.id) }}" style="display:inline-flex; gap:6px">
+        <label class="sr-only" for="role{{ u.id }}">Role for {{ u.username }}</label>
+        <select id="role{{ u.id }}" name="role" style="padding:6px; border-radius:6px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+          {% for key, label in roles.items() %}<option value="{{ key }}" {{ 'selected' if role_of(u) == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        <button class="ghost" type="submit">Change role</button>
       </form>
       <form method="post" action="{{ url_for('auth.users_delete', user_id=u.id) }}" style="display:inline"
             onsubmit="return confirm('Delete the account {{ u.username }}?')">
@@ -56,8 +59,13 @@
     style="padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></label>
   <label>Password<br><input name="password" type="password" required minlength="10" autocomplete="new-password"
     style="padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></label>
-  <label><input type="checkbox" name="is_admin" value="1"> Admin</label>
+  <label>Role<br><select name="role" style="padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--panel); color:var(--text);">
+    <option value="member" selected>Member</option><option value="viewer">View only</option><option value="admin">Admin</option>
+  </select></label>
   <button class="primary" type="submit">Add</button>
 </form>
+<p class="muted"><strong>Member:</strong> browse, search, fix dates and places, name faces, share, delete to Trash.
+  <strong>View only:</strong> browse, search and watch everything, but can't change, delete or share anything
+  (handy for kids). <strong>Admin:</strong> everything, plus accounts, settings, rescans and emptying the Trash.</p>
 {% endif %}
 {% endblock %}
