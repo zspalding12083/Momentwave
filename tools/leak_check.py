@@ -12,6 +12,7 @@ addresses, precise coordinates, databases/media) always run.
 import argparse
 import os
 import re
+import zipfile
 import sys
 from pathlib import Path
 
@@ -72,12 +73,20 @@ def main():
             continue
         if ext in BINARY_OK:
             continue
-        if ext not in TEXT_EXT and p.name not in ("LICENSE",):
+        if ext == ".docx":
+            # Word files (docs/): check the text and properties inside, not the zip bytes.
+            # Images inside are screenshots like docs/screenshots and are reviewed by eye.
+            with zipfile.ZipFile(p) as z:
+                xml = " ".join(z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".xml"))
+            text = "\n".join(re.sub(r"<[^>]+>", " ", x) for x in re.split(r"</w:p>|</dc:\w+>", xml))
+        elif ext not in TEXT_EXT and p.name not in ("LICENSE",):
             hits.append(f"{rel}: unexpected binary/unknown file")
             continue
-        if rel == Path("tools/leak_check.py"):
+        elif rel == Path("tools/leak_check.py"):
             continue
-        for n, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
+        else:
+            text = p.read_text(errors="replace")
+        for n, line in enumerate(text.splitlines(), 1):
             for allowed in ALLOWED_PHRASES:  # public on purpose
                 line = re.sub(re.escape(allowed), "", line, flags=re.I)
             low = line.lower()

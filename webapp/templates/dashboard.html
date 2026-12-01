@@ -36,6 +36,18 @@
   <a class="rowlink" href="{{ url_for('errors_view') }}"><div class="stat"><div class="num" data-count="errors">{{ counts.errors }}</div><div class="label">Errors</div></div></a>
   <div class="stat"><div class="num" data-count="unresolved_dupes">{{ counts.unresolved_dupes }}</div><div class="label">Unresolved duplicate groups</div></div>
   <div class="stat"><div class="num" data-count="trashed">{{ counts.trashed }}</div><div class="label">In trash</div></div>
+  {% set cs = checksum_summary %}
+  {% set np = checksums.problems|length if checksums else 0 %}
+  <a class="rowlink" href="{{ url_for('settings_view') }}#alerts" title="Checksum check for damaged or missing files">
+    <div class="stat file-check">
+      {% if not cs or not cs.last_run %}<div class="num muted">&ndash;</div><div class="label">File check: not run yet</div>
+      {% else %}
+      <div class="num {{ 'bad' if np or checksums.stale else 'good' }}">{{ np if np else ('Late' if checksums.stale else 'OK') }}</div>
+      <div class="label">{{ 'Damaged / missing files' if np else 'File check' }}<br>
+        {{ "{:,}".format(cs.files) }} files &middot; checked {{ cs.last_run[5:10].replace('-', '/') }}</div>
+      {% endif %}
+    </div>
+  </a>
 </div>
 
 <h2>Review queues</h2>

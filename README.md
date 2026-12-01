@@ -83,6 +83,10 @@ box on the home network.
 
 Screenshots use a demo library of scenery photos with made-up dates and public-landmark locations.
 
+**New to Momentwave?** The [user manual](docs/Momentwave-User-Manual.docx) (Word) walks through every
+task with screenshots: browsing, fixing dates and places, search, faces, duplicates, sharing, the
+weekly file check, and how scanned prints of old family photos are handled.
+
 ## Privacy and security
 
 - It runs on your own computer. The only outside requests are the optional OpenStreetMap address

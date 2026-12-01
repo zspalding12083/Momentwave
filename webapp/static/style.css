@@ -468,3 +468,5 @@ video, img.full { max-width: 100%; border-radius: 10px; }
 .health-banner ul { margin: 0; padding-left: 18px; }
 .health-banner li { margin: 4px 0; overflow-wrap: anywhere; }
 .health-banner + .health-banner, .health-banner strong + p + strong { display: block; margin-top: 10px; }
+.stat.file-check .num.good { color: var(--ok); }
+.stat.file-check .num.bad { color: var(--danger); }

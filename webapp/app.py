@@ -320,7 +320,7 @@ def dashboard():
     return render_template(
         "dashboard.html", stages=stages, counts=counts, review_counts=review_counts,
         otd_day=today, otd_list=on_this_day_groups(conn, today),
-        checksums=checksum_status(),
+        checksums=checksum_status(), checksum_summary=_checksum_summary(),
     )
 
 

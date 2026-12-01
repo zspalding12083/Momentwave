@@ -16,7 +16,10 @@
 
 <h1 id="eventLabel">{{ event.label }}</h1>
 <p class="muted" id="eventDates">
-  {% if event.is_scan_batch %}
+  {% if event.is_scan_batch and files and files|selectattr('capture_date_source', 'equalto', 'user_set')|list|length == files|length %}
+  {# Someone set the real date (Set date for all photos): show it, not the scan-date caveat. #}
+  {{ total_files }} files &middot; dated {{ event.start_datetime[:10] }}{% if event.end_datetime and event.end_datetime[:10] != event.start_datetime[:10] %}&ndash;{{ event.end_datetime[:10] }}{% endif %} (set by hand)
+  {% elif event.is_scan_batch %}
   {{ total_files }} files &middot; scanned {{ event.start_datetime[:10] if event.start_datetime else 'date unknown' }}{% if event.end_datetime and event.end_datetime[:10] != event.start_datetime[:10] %}&ndash;{{ event.end_datetime[:10] }}{% endif %} (not the photos' actual date)
   {% else %}
   {{ total_files }} files &middot; {{ event.start_datetime }} &ndash; {{ event.end_datetime }}
