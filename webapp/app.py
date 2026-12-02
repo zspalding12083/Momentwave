@@ -10,6 +10,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 import re
+import shutil
 import socket
 import sqlite3
 from collections import defaultdict
@@ -2186,7 +2187,7 @@ def _is_admin():
     return bool(g.get("current_user") and g.current_user.get("is_admin"))
 
 
-def _render_settings(conn, message=None, errors=(), alert_message=None, alert_errors=()):
+def _render_settings(conn, message=None, errors=(), alert_message=None, alert_errors=(), location_extra=None):
     values = settings_mod.all_values(conn)
     groups = {}
     for d in settings_mod.DEFINITIONS:
@@ -2200,7 +2201,104 @@ def _render_settings(conn, message=None, errors=(), alert_message=None, alert_er
                       "fields": alerts.FIELDS, "checks": checksum_status(), "summary": _checksum_summary()}
     return render_template("settings.html", groups=groups, values=values, message=message, errors=errors,
                            display=settings_mod.display, can_edit=_is_admin(),
-                           alert=alert_view, alert_message=alert_message, alert_errors=alert_errors)
+                           alert=alert_view, alert_message=alert_message, alert_errors=alert_errors,
+                           location=_location_view() if _is_admin() else None, **(location_extra or {}))
+
+
+# ---------------------------------------------------------------- data location
+LOCATION_TOOL = PROJECT_ROOT / "tools" / "library_location.py"
+LOCATION_LOG = PROJECT_ROOT / "library-move.log"   # outside the library, which is what moves (git-ignored)
+MOVE_UNIT = "momentwave-move"
+
+
+def _under_systemd() -> bool:
+    """The Move button needs the app to run as its systemd unit (MOMENTWAVE_SERVICE) so the mover can stop and
+    restart it; a copy started by hand can't restart itself."""
+    return bool(config.WEBAPP_SERVICE and os.environ.get("INVOCATION_ID"))
+
+
+def _move_running() -> bool:
+    r = subprocess.run(["systemctl", "--user", "is-active", "--quiet", MOVE_UNIT], check=False)
+    return r.returncode == 0
+
+
+def _location_view():
+    """Where the data lives (settings.env via config.py), free space, and how the last move went."""
+    folders = []
+    for key, label, path in (("MOMENTWAVE_LIBRARY", "Library (photos, videos, database, thumbnails, Trash)", config.ORG_ROOT),
+                             ("MOMENTWAVE_SOURCE_PICS", "Import folder for photos", config.SOURCE_PICS),
+                             ("MOMENTWAVE_SOURCE_VIDEOS", "Import folder for videos", config.SOURCE_VIDEOS)):
+        free = None
+        try:
+            free = shutil.disk_usage(path).free
+        except OSError:
+            pass
+        folders.append({"key": key, "label": label, "path": str(path), "exists": path.is_dir(),
+                        "free_gb": round(free / 1e9) if free is not None else None})
+    parent = os.path.commonpath([f["path"] for f in folders])
+    last_log = None
+    if LOCATION_LOG.exists():
+        last_log = "\n".join(LOCATION_LOG.read_text(errors="replace").splitlines()[-12:])
+    return {"folders": folders, "parent": parent, "settings_file": str(config.SETTINGS_FILE),
+            "can_move": _under_systemd(), "moving": _move_running(), "last_log": last_log}
+
+
+@app.route("/settings/location", methods=["POST"])
+def settings_location():
+    """Check, or start, moving the library's data to another folder. Admin only.
+    The move runs tools/library_location.py in its own systemd unit, because it stops this app,
+    moves the folders, rewrites every stored path, updates settings.env and starts the app again."""
+    if not _is_admin():
+        abort(403)
+    conn = get_db()
+    raw = (request.form.get("new_folder") or "").strip()
+    errors = []
+    if not raw:
+        errors.append("Type the folder to move the library into.")
+    elif any(c in raw for c in "\r\n\0"):
+        errors.append("The folder name can't contain line breaks.")
+    elif not (raw.startswith("/") or raw.startswith("~")):
+        errors.append("Use a full path, starting with / or ~ (for example /mnt/photos/momentwave).")
+    if errors:
+        return _render_settings(conn, location_extra={"location_errors": errors, "location_folder": raw})
+    folder = str(Path(raw).expanduser())
+    if _move_running():
+        return _render_settings(conn, location_extra={"location_errors": ["A move is already running."],
+                                                      "location_folder": raw})
+    plan = subprocess.run([sys.executable, str(LOCATION_TOOL), "move", folder], cwd=str(PROJECT_ROOT),
+                          capture_output=True, text=True, timeout=600)
+    extra = {"location_folder": raw, "location_plan": (plan.stdout + plan.stderr).strip()}
+    if plan.returncode != 0:
+        extra["location_errors"] = ["This folder can't be used; see the details below."]
+        return _render_settings(conn, location_extra=extra)
+    if request.form.get("action") != "move":
+        extra["location_checked"] = True
+        return _render_settings(conn, location_extra=extra)
+    if request.form.get("confirm") != "on":
+        extra["location_checked"] = True
+        extra["location_errors"] = ["Tick the box to confirm the web app may be stopped during the move."]
+        return _render_settings(conn, location_extra=extra)
+    if not _under_systemd():
+        extra["location_errors"] = ["Moving from here needs the web app to run as a systemd user service named in "
+                                    "MOMENTWAVE_SERVICE. Use the command line instead (MIGRATING.md)."]
+        return _render_settings(conn, location_extra=extra)
+    user = g.current_user.get("display_name") or g.current_user.get("username") or "admin"
+    LOCATION_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOCATION_LOG, "a") as fh:
+        fh.write(f"\n==== {dt.datetime.now():%Y-%m-%d %H:%M:%S} move to {folder} requested by {user} ====\n")
+    # Its own transient unit: stopping the web app's own service must not take the mover down with it.
+    subprocess.run(["systemd-run", "--user", f"--unit={MOVE_UNIT}", "--collect",
+                    f"--working-directory={PROJECT_ROOT}",
+                    f"--property=StandardOutput=append:{LOCATION_LOG}", f"--property=StandardError=append:{LOCATION_LOG}",
+                    sys.executable, str(LOCATION_TOOL), "move", folder, "--apply", "--restart-service", "--by", user],
+                   check=True, capture_output=True, text=True)
+    activity.log(conn, "settings_change", None, detail=f"Data location: move to {folder} started")
+    extra["location_message"] = ("Move started. The web app stops now and comes back when the move is done "
+                                 "(seconds on the same disk; on another disk, as long as the copy takes). "
+                                 "Reload this page in a minute.")
+    return _render_settings(conn, location_extra=extra)
+
+
 
 
 def _checksum_summary():

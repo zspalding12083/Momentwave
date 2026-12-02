@@ -125,4 +125,60 @@
   </div>
 </form>
 {% endif %}
+{% if location %}
+<h2 id="location">Data location</h2>
+<p class="muted">Where the library's files live on this computer. Only admins can see this section. The database keeps
+  the full path of every file, so the location is changed here (or with <code>tools/library_location.py</code>),
+  never by moving folders by hand. Moving to a new computer: see <code>MIGRATING.md</code>.</p>
+
+<section class="card">
+  <h2>Now</h2>
+  {% for f in location.folders %}
+  <div class="setting-row">
+    <div class="setting-text"><strong>{{ f.label }}</strong>
+      <p class="muted setting-help"><code>{{ f.path }}</code>
+        {% if not f.exists %}<br><span class="settings-err">This folder is missing.</span>{% endif %}</p></div>
+    <div class="setting-input muted">{% if f.free_gb is not none %}{{ f.free_gb }} GB free{% endif %}</div>
+  </div>
+  {% endfor %}
+  <p class="muted">Saved in <code>{{ location.settings_file }}</code>.</p>
+  {% if location.moving %}<p class="settings-msg" role="status">A move is running now.</p>{% endif %}
+  {% if location.last_log %}<details><summary>Last move log</summary><pre class="location-plan">{{ location.last_log }}</pre></details>{% endif %}
+</section>
+
+{% if location_message %}<p class="settings-msg" role="status">{{ location_message }}</p>{% endif %}
+{% for e in location_errors or [] %}<p class="settings-err" role="alert">{{ e }}</p>{% endfor %}
+
+<form method="post" action="{{ url_for('settings_location') }}#location" class="settings-form" autocomplete="off">
+  <section class="card">
+    <h2>Move the library</h2>
+    <div class="setting-row">
+      <div class="setting-text"><label for="l_folder">New folder</label>
+        <p class="muted setting-help">The library, photo import and video import folders move into this folder together,
+          keeping their names ({% for f in location.folders %}<code>{{ f.path.rsplit('/', 1)[1] }}/</code>{{ ', ' if not loop.last }}{% endfor %}).
+          It must be new or empty. Check first: it shows the plan and changes nothing.</p></div>
+      <div class="setting-input"><input id="l_folder" name="new_folder" type="text" required
+          value="{{ location_folder or '' }}" placeholder="{{ location.parent }}"></div>
+    </div>
+    {% if location_plan %}<pre class="location-plan">{{ location_plan }}</pre>{% endif %}
+    {% if location_checked %}
+    <div class="setting-row">
+      <div class="setting-text"><label for="l_confirm">Stop the web app during the move</label>
+        <p class="muted setting-help">On the same disk the move takes a few seconds. On another disk everything is
+          copied first (the app stays off until the copy is done) and the old copy is left for you to delete after
+          checking.</p></div>
+      <div class="setting-input"><input id="l_confirm" name="confirm" type="checkbox"></div>
+    </div>
+    {% endif %}
+  </section>
+  <div class="actionbar">
+    <button class="ghost" type="submit" name="action" value="check">Check this folder</button>
+    {% if location_checked %}
+      {% if location.can_move %}<button class="primary" type="submit" name="action" value="move"
+        {% if location.moving %}disabled{% endif %}>Move now</button>
+      {% else %}<span class="muted">Moving from here needs the app to run as the systemd service named in MOMENTWAVE_SERVICE; otherwise use the command line (MIGRATING.md).</span>{% endif %}
+    {% endif %}
+  </div>
+</form>
+{% endif %}
 {% endblock %}

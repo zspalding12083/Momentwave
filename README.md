@@ -157,6 +157,7 @@ New photos later: drop new folders into the source folders and press **Rescan** 
 | `MOMENTWAVE_SOURCE_PICS` / `_VIDEOS` | `<home>/import/pics`, `<home>/import/videos` | folders to import from |
 | `MOMENTWAVE_LIBRARY` | `<home>/library` | the organized library, database, thumbnails, trash |
 | `MOMENTWAVE_BIND` / `MOMENTWAVE_PORT` | `127.0.0.1` / `8420` | where the web app listens |
+| `MOMENTWAVE_SERVICE` | empty | systemd user unit running the web app; lets Settings → Data location move the library |
 | `MOMENTWAVE_LOG` | `<library>/webapp.log` | web app log; rotates at 5 MB, keeps 3 old copies |
 | `MOMENTWAVE_CHECKSUM_DB` | `<library>/file_checksums.db` | checksum record of every file (File checks) |
 | `MOMENTWAVE_ALERTS` | `~/.config/momentwave/alerts.env` | email alert settings (SMTP login), also on the Settings page |
@@ -165,6 +166,10 @@ New photos later: drop new folders into the source folders and press **Rescan** 
 | `MOMENTWAVE_FAMILIES` | empty | optional names of `historical/<family>/` scan archives |
 | `MOMENTWAVE_KEEP_ALL_FOLDERS` | empty | extra folder-name regexes never treated as duplicates |
 | `MOMENTWAVE_GEOCODER_UA` | `Momentwave/0.1 ...` | User-Agent for OpenStreetMap address lookups |
+
+To move the library to another folder or disk, or to a new computer, don't edit the paths above by hand
+(the database stores full paths): use Settings → Data location or `tools/library_location.py`, as described in
+[MIGRATING.md](MIGRATING.md).
 
 These are install settings. Choices about how files are converted, sorted and named are made in
 the web app instead (top menu, then Settings) and stored in the database.

@@ -255,3 +255,79 @@ def test_member_can_view_but_not_change(client):
     assert "Only an admin account can change these" in page and "Save settings" not in page
     assert cl.post("/settings", data={"video_crf": "19"}, headers=ORIGIN).status_code == 403
     assert settings.get(c, "video_crf") == 17
+
+
+# ---- data location (Settings page section; the mover itself is tested in test_library_location.py) ----------
+
+@pytest.fixture
+def scratch_location(tmp_path, monkeypatch):
+    """A settings.env + data folders the location tool (run as a subprocess) reads instead of the live ones."""
+    data = tmp_path / "data"
+    org = data / "organized"
+    (org).mkdir(parents=True); (data / "pics").mkdir(); (data / "videos").mkdir()
+    c = sqlite3.connect(org / "media_library.db")
+    c.executescript("CREATE TABLE files (id INTEGER PRIMARY KEY, status TEXT, original_path TEXT, current_path TEXT,"
+                    " conversion_output_path TEXT, pre_trash_path TEXT, pre_trash_conversion_path TEXT, planned_path TEXT);"
+                    "CREATE TABLE activity_log (id INTEGER PRIMARY KEY, ts TEXT, action TEXT, file_id INTEGER, detail TEXT, user_name TEXT);")
+    c.close()
+    env = tmp_path / "settings.env"
+    env.write_text(f"MOMENTWAVE_LIBRARY={org}\nMOMENTWAVE_SOURCE_PICS={data / 'pics'}\nMOMENTWAVE_SOURCE_VIDEOS={data / 'videos'}\n")
+    monkeypatch.setenv("MOMENTWAVE_SETTINGS", str(env))
+    for k in ("MOMENTWAVE_HOME", "MOMENTWAVE_LIBRARY", "MOMENTWAVE_SOURCE_PICS", "MOMENTWAVE_SOURCE_VIDEOS", "MOMENTWAVE_DB", "MOMENTWAVE_CHECKSUM_DB"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(appmod, "_move_running", lambda: False)
+    return tmp_path
+
+
+def test_location_section_admin_only(client):
+    cl, c = client
+    _login(cl, 1)
+    page = cl.get("/settings").get_data(as_text=True)
+    assert "Data location" in page and "Check this folder" in page and "Move now" not in page
+    _login(cl, 2)
+    assert "Data location" not in cl.get("/settings").get_data(as_text=True)
+    assert cl.post("/settings/location", data={"new_folder": "/tmp/x"}, headers=ORIGIN).status_code == 403
+
+
+def test_location_check_shows_plan_and_changes_nothing(client, scratch_location):
+    cl, c = client
+    _login(cl, 1)
+    dest = scratch_location / "Pictures" / "lib"
+    page = cl.post("/settings/location", data={"new_folder": str(dest), "action": "check"},
+                   headers=ORIGIN).get_data(as_text=True)
+    assert "Move plan:" in page and f"{dest}/organized" in page and "Same disk" in page
+    assert "Stop the web app during the move" in page
+    assert not dest.exists() and (scratch_location / "data" / "organized").is_dir()
+    bad = cl.post("/settings/location", data={"new_folder": "relative/path", "action": "check"},
+                  headers=ORIGIN).get_data(as_text=True)
+    assert "Use a full path" in bad
+    taken = scratch_location / "taken"; (taken / "organized").mkdir(parents=True)
+    page = cl.post("/settings/location", data={"new_folder": str(taken), "action": "check"},
+                   headers=ORIGIN).get_data(as_text=True)
+    assert "can&#39;t be used" in page and "already exists" in page
+
+
+def test_location_move_needs_confirm_then_starts_mover(client, scratch_location, monkeypatch):
+    cl, c = client
+    _login(cl, 1)
+    monkeypatch.setattr(appmod, "_under_systemd", lambda: True)
+    real_run, launched = subprocess.run, []
+    def fake_run(cmd, *a, **k):
+        if cmd[0] == "systemd-run":
+            launched.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return real_run(cmd, *a, **k)
+    monkeypatch.setattr(appmod.subprocess, "run", fake_run)
+    monkeypatch.setattr(appmod, "LOCATION_LOG", scratch_location / "move.log")
+    dest = scratch_location / "Pictures" / "lib"
+    page = cl.post("/settings/location", data={"new_folder": str(dest), "action": "move"},
+                   headers=ORIGIN).get_data(as_text=True)
+    assert "Tick the box" in page and not launched
+    page = cl.post("/settings/location", data={"new_folder": str(dest), "action": "move", "confirm": "on"},
+                   headers=ORIGIN).get_data(as_text=True)
+    assert "Move started" in page and len(launched) == 1
+    cmd = launched[0]
+    assert cmd[-6:] == ["move", str(dest), "--apply", "--restart-service", "--by", "Admin"]
+    assert "--unit=momentwave-move" in cmd and "requested by Admin" in (scratch_location / "move.log").read_text()
+    assert c.execute("SELECT detail FROM activity_log WHERE action='settings_change'").fetchone()[0] == \
+        f"Data location: move to {dest} started"

@@ -21,7 +21,8 @@ def _load_settings_file(path: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
-_load_settings_file(Path(os.environ.get("MOMENTWAVE_SETTINGS", _HERE / "settings.env")))
+SETTINGS_FILE = Path(os.environ.get("MOMENTWAVE_SETTINGS", _HERE / "settings.env"))
+_load_settings_file(SETTINGS_FILE)
 
 
 def _path(name: str, default: Path) -> Path:
@@ -124,6 +125,9 @@ KEEP_FOLDER_RANK = [(r"^amazonphotos", 0), (r"\d{1,4}[-_.]\d{1,2}[-_.]\d{2,4}", 
 # Web app
 WEBAPP_HOST = os.environ.get("MOMENTWAVE_BIND", "127.0.0.1")   # 0.0.0.0 to reach it from other devices
 WEBAPP_PORT = int(os.environ.get("MOMENTWAVE_PORT", 8420))
+# systemd user unit that runs the web app (e.g. momentwave.service). Lets Settings -> Data location stop the
+# app, move the library and start it again; without it, moving is done from the command line.
+WEBAPP_SERVICE = os.environ.get("MOMENTWAVE_SERVICE", "")
 # Set when a reverse proxy (Caddy, nginx, a tunnel) sits in front of the app:
 # trusts its X-Forwarded-For/Proto headers (one hop) and marks the login
 # cookie Secure so it's only ever sent over HTTPS.
