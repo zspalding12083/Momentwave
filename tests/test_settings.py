@@ -332,3 +332,10 @@ def test_location_move_needs_confirm_then_starts_mover(client, scratch_location,
     assert "--unit=momentwave-move" in cmd and "requested by Admin" in (scratch_location / "move.log").read_text()
     assert c.execute("SELECT detail FROM activity_log WHERE action='settings_change'").fetchone()[0] == \
         f"Data location: move to {dest} started"
+
+
+def test_dashboard_shows_version(client):
+    cl, c = client
+    _login(cl, 1)
+    page = cl.get("/").get_data(as_text=True)
+    assert f"Momentwave {db.config.VERSION}" in page

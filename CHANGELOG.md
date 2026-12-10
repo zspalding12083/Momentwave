@@ -5,6 +5,10 @@ Version numbers are major.minor.patch: a new minor number (0.**2**.0) brings new
 (0.1.**1**) only fixes. While the major number is 0, a release can still change how things work; the notes
 say so when it does.
 
+## Unreleased
+
+- The dashboard shows the version number at the bottom, with a link to what's new.
+
 ## v0.1.0 (2026-12-10)
 
 The first numbered release. It includes everything built since Momentwave was first published on 2026-11-26:
