@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}{{ app_name }}{% endblock %}
 {% from "_on_this_day.html" import otd_groups, otd_script %}
 {% block content %}
-<h1>Momentwave</h1>
+<h1>{{ app_name }}</h1>
 
 {% if checksums and (checksums.problems or checksums.stale) %}
 <div class="card health-banner" role="alert">
@@ -50,6 +50,7 @@
   </a>
 </div>
 
+{% if review_counts %}
 <h2>Review queues</h2>
 <div class="stat-grid">
   {% for cat, n in review_counts.items() %}
@@ -58,6 +59,7 @@
   </a>
   {% endfor %}
 </div>
+{% endif %}
 
 <h2>Pipeline progress</h2>
 <div class="filter-bar">

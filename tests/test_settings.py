@@ -339,3 +339,28 @@ def test_dashboard_shows_version(client):
     _login(cl, 1)
     page = cl.get("/").get_data(as_text=True)
     assert f"Momentwave {db.config.VERSION}" in page
+
+
+def test_name_setting(client):
+    cl, c = client
+    _login(cl, 1)
+    assert "<h1>Momentwave</h1>" in cl.get("/").get_data(as_text=True)          # default
+    cl.post("/settings", data={"app_name": "  Our   Photos ", "review_meme": "on", "review_text_only": "on",
+                               "review_medical": "on"}, headers=ORIGIN)
+    page = cl.get("/").get_data(as_text=True)
+    assert "<h1>Our Photos</h1>" in page and "<title>Our Photos</title>" in page
+    page = cl.post("/settings", data={"app_name": "   "}, headers=ORIGIN).get_data(as_text=True)
+    assert "Name: can&#39;t be empty" in page or "Name: can't be empty" in page
+    assert settings.get(c, "app_name") == "Our Photos"                        # bad value saved nothing
+
+
+def test_review_queues_can_be_turned_off(client):
+    cl, c = client
+    _login(cl, 1)
+    cl.post("/settings", data={"app_name": "Momentwave", "review_meme": "on", "review_text_only": "on"}, headers=ORIGIN)
+    assert settings.review_categories(c) == ["meme", "text_only"]
+    page = cl.get("/").get_data(as_text=True)
+    assert 'data-review="meme"' in page and 'data-review="medical"' not in page
+    assert cl.get("/review/medical").status_code == 404
+    review = cl.get("/review/meme").get_data(as_text=True)
+    assert "medical" not in review.split("<h1>")[1].split("</div>")[0] and "text only" in review

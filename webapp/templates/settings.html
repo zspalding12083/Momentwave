@@ -2,8 +2,9 @@
 {% block title %}Settings{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-<p class="muted">How newly added photos and videos get converted, sorted into albums and named. Changes apply the next
-  time new files are scanned in; nothing already in the library is renamed, moved or converted again.
+<p class="muted">The site's name and review queues change right away. The rest is about how newly added photos and
+  videos get converted, sorted into albums and named: those changes apply the next time new files are scanned in, and
+  nothing already in the library is renamed, moved or converted again.
   {% if not can_edit %}Only an admin account can change these.{% endif %}</p>
 
 {% if message %}<p class="settings-msg" role="status">{{ message }}</p>{% endif %}
@@ -26,6 +27,9 @@
         {% if d.type == 'int' %}
           <input id="s_{{ d.key }}" name="{{ d.key }}" type="number" min="{{ d.min }}" max="{{ d.max }}" step="1"
                  value="{{ v }}" required {% if not can_edit %}disabled{% endif %}>
+        {% elif d.type == 'text' %}
+          <input id="s_{{ d.key }}" name="{{ d.key }}" type="text" maxlength="{{ d.max_len }}" value="{{ v }}"
+                 required {% if not can_edit %}disabled{% endif %}>
         {% elif d.type == 'bool' %}
           <input id="s_{{ d.key }}" name="{{ d.key }}" type="checkbox" {% if v %}checked{% endif %}
                  {% if not can_edit %}disabled{% endif %}>

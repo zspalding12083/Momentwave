@@ -4,7 +4,7 @@
 <h1>Review: {{ category.replace('_',' ') }}</h1>
 
 <div class="filter-bar">
-  {% for cat in ['meme','text_only','medical'] %}
+  {% for cat in review_cats %}
     <a href="{{ url_for('review_category', category=cat) }}"><button class="{{ 'primary' if cat==category else 'ghost' }}">{{ cat.replace('_',' ') }}</button></a>
   {% endfor %}
   <a href="{{ url_for('rotation_review') }}"><button class="ghost">sideways photos</button></a>

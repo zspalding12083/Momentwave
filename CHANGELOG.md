@@ -8,6 +8,8 @@ say so when it does.
 ## Unreleased
 
 - The dashboard shows the version number at the bottom, with a link to what's new.
+- Settings: give the site its own name (shown on the dashboard, in the browser tab and on a phone's home
+  screen; default Momentwave), and choose which review queues (memes, text only, medical) to show.
 
 ## v0.1.0 (2026-12-10)
 

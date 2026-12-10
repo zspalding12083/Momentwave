@@ -51,7 +51,13 @@ _STATIC_VERSION = _static_version()
 
 @app.context_processor
 def inject_static_version():
-    return {"static_version": _STATIC_VERSION, "app_version": config.VERSION}
+    try:
+        conn = get_db()
+        name, review_cats = settings_mod.get(conn, "app_name"), settings_mod.review_categories(conn)
+    except Exception:   # never let a settings problem break every page
+        name, review_cats = settings_mod.BY_KEY["app_name"]["default"], list(settings_mod.REVIEW_CATEGORIES)
+    return {"static_version": _STATIC_VERSION, "app_version": config.VERSION, "app_name": name,
+            "review_cats": review_cats}
 
 
 DONE_STATUSES = ("moved", "converted", "remuxed", "skipped_ok")
@@ -221,7 +227,7 @@ def _dashboard_counts(conn):
         "trashed": conn.execute("SELECT COUNT(*) c FROM files WHERE status='trashed'").fetchone()["c"],
     }
     review_counts = {}
-    for cat in ("meme", "text_only", "medical"):
+    for cat in settings_mod.review_categories(conn):   # only the queues turned on in Settings
         # Matches review_category()'s own filters (min_score=0.5, and only
         # files still actually in the live library) -- without both, this
         # counted every scored photo including ones long since deleted,
@@ -817,9 +823,9 @@ CATEGORIES = ("meme", "text_only", "medical")
 
 @app.route("/review/<category>")
 def review_category(category):
-    if category not in CATEGORIES:
-        abort(404)
     conn = get_db()
+    if category not in settings_mod.review_categories(conn):   # unknown, or turned off in Settings
+        abort(404)
     min_score = float(request.args.get("min_score", 0.5))
     page = _page_arg()
     per_page = 200

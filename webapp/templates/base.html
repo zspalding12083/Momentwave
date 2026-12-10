@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-  <title>{% block title %}Momentwave{% endblock %}</title>
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v={{ static_version }}">
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}?v={{ static_version }}">
   <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}?v={{ static_version }}">
-  <meta name="apple-mobile-web-app-title" content="Momentwave">
+  <meta name="apple-mobile-web-app-title" content="{{ app_name }}">
   <meta name="theme-color" content="#e0727a">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ static_version }}">
 </head>
@@ -16,7 +16,7 @@
     <a href="{{ url_for('dashboard') }}">Dashboard</a>
     {% if not view_only %}
     <a href="{{ url_for('duplicates_list') }}">Duplicates</a>
-    <a href="{{ url_for('review_category', category='meme') }}">Review</a>
+    <a href="{{ url_for('review_category', category=review_cats[0]) if review_cats else url_for('rotation_review') }}">Review</a>
     {% endif %}
     <a href="{{ url_for('browse_events') }}">Browse</a>
     <a href="{{ url_for('on_this_day') }}">On this day</a>

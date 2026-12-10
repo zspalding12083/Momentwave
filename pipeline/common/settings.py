@@ -27,8 +27,14 @@ FILE_NAME_PATTERNS = {
     "spaced": ("%Y-%m-%d %H.%M.%S", r"\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2}"),
 }
 
-# Grouped for the page, in display order. type: int | choice | bool.
+# Grouped for the page, in display order. type: int | choice | bool | text.
 DEFINITIONS = [
+    # ---- general (web app; applies right away)
+    {"key": "app_name", "group": "General", "type": "text", "default": "Momentwave", "max_len": 40,
+     "label": "Name",
+     "help": "Shown at the top of the dashboard, in the browser tab and under the icon when the site is added to a "
+             "phone's home screen."},
+
     # ---- video quality (stage 7)
     {"key": "video_crf", "group": "Video quality", "type": "int", "default": 17, "min": 14, "max": 28,
      "label": "Picture quality (CRF)",
@@ -84,8 +90,18 @@ DEFINITIONS = [
      "choices": [(k, _EXAMPLE.strftime(v[0]) + ".jpg") for k, v in FILE_NAME_PATTERNS.items()],
      "label": "File names",
      "help": "Files are named by when they were taken. Two from the same second get _1, _2 on the end."},
+
+    # ---- review queues (web app; applies right away). Stage 10 still scores every category, so turning one
+    # back on brings its queue back as it was.
+    {"key": "review_meme", "group": "Review queues", "type": "bool", "default": True,
+     "label": "Memes", "help": "Pictures with meme-style captions."},
+    {"key": "review_text_only", "group": "Review queues", "type": "bool", "default": True,
+     "label": "Text only", "help": "Screenshots, documents, receipts and other pictures of text."},
+    {"key": "review_medical", "group": "Review queues", "type": "bool", "default": True,
+     "label": "Medical", "help": "Close-ups of injuries, skin conditions and other medical photos."},
 ]
 BY_KEY = {d["key"]: d for d in DEFINITIONS}
+REVIEW_CATEGORIES = ("meme", "text_only", "medical")   # stage 10's categories, in display order
 
 
 def ensure_table(conn) -> None:
@@ -123,6 +139,13 @@ def validate(key: str, value):
         if not d["min"] <= v <= d["max"]:
             raise ValueError(f"{d['label']}: must be between {d['min']} and {d['max']}")
         return v
+    if d["type"] == "text":
+        v = " ".join(str(value if value is not None else "").split())
+        if not v:
+            raise ValueError(f"{d['label']}: can't be empty")
+        if len(v) > d["max_len"]:
+            raise ValueError(f"{d['label']}: at most {d['max_len']} characters")
+        return v
     if d["type"] == "bool":
         if isinstance(value, str):
             return value.lower() in ("1", "true", "on", "yes")
@@ -157,6 +180,11 @@ def display(key: str, value) -> str:
 
 
 # ---- helpers the pipeline uses -------------------------------------------------------------------------------
+
+def review_categories(conn) -> list[str]:
+    """The review queues turned on in Settings, in display order."""
+    return [c for c in REVIEW_CATEGORIES if get(conn, f"review_{c}")]
+
 
 def file_stem(pattern_key: str, when: dt.datetime) -> str:
     return when.strftime(FILE_NAME_PATTERNS.get(pattern_key, FILE_NAME_PATTERNS["dashed"])[0])
