@@ -1,6 +1,6 @@
 # Updating Momentwave
 
-Updating means getting the new code from GitHub, installing any new Python packages and restarting the web
+Updating means switching to a newer release from GitHub, installing any new Python packages and restarting the web
 app. Your photos, videos, accounts, albums and settings are not touched: they live in the library folder and in
 `settings.env`, and git ignores both.
 
@@ -30,26 +30,38 @@ sqlite3 /path/to/library/media_library.db ".backup '/path/to/library/media_libra
 `.backup` makes a consistent copy even while the web app is running. The copy is about the size of the database;
 delete old ones when you no longer need them.
 
-## 3. See what's new (optional)
+## 3. Pick the release
+
+Momentwave comes in numbered releases (v0.1.0, v0.2.0, ...). The version you have is at the bottom of the
+Settings page, or in the `VERSION` file. List the releases, newest first:
 
 ```bash
-git fetch
-git log --oneline HEAD..origin/main
+git fetch --tags
+git tag --sort=-v:refname | head -5
 ```
 
-Each line is one change. `git log HEAD..origin/main` (without `--oneline`) shows the full descriptions,
-which say what changed and anything you need to do.
+What changed in each one is in [CHANGELOG.md](CHANGELOG.md) and on the
+[Releases page](https://github.com/zspalding12083/Momentwave/releases). Read the notes of every release between
+yours and the new one: if a release needs something beyond these steps (a new system program, a setting to add),
+its notes say so.
 
 ## 4. Get the new code
 
+Switch to the release you picked, for example:
+
 ```bash
-git pull --ff-only
+git checkout v0.2.0
 ```
 
-If git refuses because you edited files in the repository yourself, either keep your edits with
-`git stash`, `git pull --ff-only`, `git stash pop`, or throw them away with
-`git checkout -- .` and pull again. `settings.env`, `saved_places.json` and the library are never
-part of this.
+Git says you are in "detached HEAD" state. That's normal: you are on a release, not on a branch, and nothing
+is wrong. Nothing to do about it.
+
+If git refuses because you edited files in the repository yourself, either keep your edits with `git stash`,
+`git checkout v0.2.0`, `git stash pop`, or throw them away with `git checkout -- .` and try again.
+`settings.env`, `saved_places.json` and the library are never part of this.
+
+**Want the very latest instead?** `git switch main && git pull --ff-only` gets everything committed so far,
+including changes that aren't in a release yet. It's newer but less tested; releases are the safer choice.
 
 ## 5. Install new packages
 
@@ -69,7 +81,7 @@ New optional settings may appear in `settings.env.example`. Your `settings.env` 
 what was added:
 
 ```bash
-git diff ORIG_HEAD -- settings.env.example
+git diff v0.1.0 v0.2.0 -- settings.env.example     # your old release, then the new one
 ```
 
 ## 6. Restart the web app
@@ -109,23 +121,23 @@ that touches many existing files can take a while on a big library. It's safe to
 
 ## Going back to the previous version
 
+Check out the release you had before and restart the web app:
+
 ```bash
-git log --oneline -5                  # find the commit you were on before (ORIG_HEAD right after a pull)
-git checkout <that commit>
+git checkout v0.1.0
 systemctl --user restart momentwave.service
 ```
 
 Columns a newer version added to the database are ignored by older versions, so you usually don't need the
 backup. If something in the library looks wrong, stop the web app, copy the backup from step 2 back over
 `media_library.db`, and start it again. Changes made since the backup (new imports, edits, tags) are lost that way.
-Return to the latest version later with `git checkout main && git pull --ff-only`.
 
 ## In short
 
 ```bash
 pgrep -af "run_pipeline.py|tools/library_location.py|tools/checksums.py" || echo "nothing running"
 sqlite3 /path/to/library/media_library.db ".backup '/path/to/library/media_library.db.bak-$(date +%Y%m%d)-before-update'"
-git pull --ff-only
+git fetch --tags && git checkout v0.2.0      # the newest release from `git tag --sort=-v:refname`
 . .venv/bin/activate && pip install -r requirements.txt
 systemctl --user restart momentwave.service
 python3 run_pipeline.py

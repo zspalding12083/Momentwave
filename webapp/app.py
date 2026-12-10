@@ -51,7 +51,7 @@ _STATIC_VERSION = _static_version()
 
 @app.context_processor
 def inject_static_version():
-    return {"static_version": _STATIC_VERSION}
+    return {"static_version": _STATIC_VERSION, "app_version": config.VERSION}
 
 
 DONE_STATUSES = ("moved", "converted", "remuxed", "skipped_ok")

@@ -9,6 +9,9 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 
+# The release this code belongs to (see RELEASING.md). Shown at the bottom of the Settings page.
+VERSION = (_HERE / "VERSION").read_text().strip()
+
 
 def _load_settings_file(path: Path) -> None:
     if not path.exists():
@@ -134,4 +137,4 @@ WEBAPP_SERVICE = os.environ.get("MOMENTWAVE_SERVICE", "")
 BEHIND_PROXY = _flag("MOMENTWAVE_BEHIND_PROXY")
 SECURE_COOKIES = _flag("MOMENTWAVE_SECURE_COOKIES", BEHIND_PROXY)
 # Address lookups (typing an address to set GPS) use OpenStreetMap Nominatim.
-GEOCODER_USER_AGENT = os.environ.get("MOMENTWAVE_GEOCODER_UA", "Momentwave/0.1 (self-hosted photo library)")
+GEOCODER_USER_AGENT = os.environ.get("MOMENTWAVE_GEOCODER_UA", f"Momentwave/{VERSION} (self-hosted photo library)")

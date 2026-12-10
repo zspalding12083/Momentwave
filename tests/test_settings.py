@@ -225,6 +225,7 @@ def test_page_shows_and_admin_can_save(client):
     _login(cl, 1)
     page = cl.get("/settings").get_data(as_text=True)
     assert "Picture quality (CRF)" in page and "Save settings" in page
+    assert f"Momentwave {db.config.VERSION}" in page                # release number at the bottom
     form = {d["key"]: (str(d["default"]) if d["type"] != "bool" else "on") for d in settings.DEFINITIONS}
     form["video_crf"] = "19"
     form.pop("video_hdr_tonemap")                                  # unchecked box -> off

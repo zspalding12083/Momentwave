@@ -116,6 +116,7 @@ box with enough disk for your library should work.
 sudo apt install python3 python3-pip python3-venv libimage-exiftool-perl ffmpeg sqlite3
 git clone https://github.com/zspalding12083/Momentwave.git
 cd Momentwave
+git checkout v0.1.0        # the newest release (see CHANGELOG.md); skip to run the latest code
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 # optional: faces, description search and junk-content review (large: PyTorch, CPU-only is fine)
@@ -154,10 +155,12 @@ New photos later: drop new folders into the source folders and press **Rescan** 
 
 ### Updating
 
-To get a newer version: wait until no import is running, back up the database, then `git pull --ff-only`,
-`pip install -r requirements.txt`, restart the web app and run `python3 run_pipeline.py` once. Your library,
+Momentwave comes in numbered releases; your version is at the bottom of the Settings page, and what changed is in
+[CHANGELOG.md](CHANGELOG.md). To update: wait until no import is running, back up the database, then
+`git fetch --tags && git checkout v<new version>`, `pip install -r requirements.txt`, restart the web app and run
+`python3 run_pipeline.py` once. Your library,
 accounts and settings stay as they are, and the database upgrades itself when the web app starts. Step by step,
-including how to go back: [UPDATING.md](UPDATING.md).
+including how to go back: [UPDATING.md](UPDATING.md). Making a release: [RELEASING.md](RELEASING.md).
 
 ### Settings
 
@@ -175,7 +178,7 @@ including how to go back: [UPDATING.md](UPDATING.md).
 | `MOMENTWAVE_SECURE_COOKIES` | = behind proxy | send the login cookie over HTTPS only |
 | `MOMENTWAVE_FAMILIES` | empty | optional names of `historical/<family>/` scan archives |
 | `MOMENTWAVE_KEEP_ALL_FOLDERS` | empty | extra folder-name regexes never treated as duplicates |
-| `MOMENTWAVE_GEOCODER_UA` | `Momentwave/0.1 ...` | User-Agent for OpenStreetMap address lookups |
+| `MOMENTWAVE_GEOCODER_UA` | `Momentwave/<version> ...` | User-Agent for OpenStreetMap address lookups |
 
 To move the library to another folder or disk, or to a new computer, don't edit the paths above by hand
 (the database stores full paths): use Settings → Data location or `tools/library_location.py`, as described in
