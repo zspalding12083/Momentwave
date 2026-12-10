@@ -115,7 +115,7 @@ box with enough disk for your library should work.
 ```bash
 sudo apt install python3 python3-pip python3-venv libimage-exiftool-perl ffmpeg sqlite3
 git clone https://github.com/zspalding12083/Momentwave.git
-cd momentwave
+cd Momentwave
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 # optional: faces, description search and junk-content review (large: PyTorch, CPU-only is fine)
@@ -151,6 +151,13 @@ Open <http://127.0.0.1:8420>. To use it from phones and tablets on your home net
 
 New photos later: drop new folders into the source folders and press **Rescan** on the dashboard
 (admin), or run `python3 run_pipeline.py` again. Only new files are processed.
+
+### Updating
+
+To get a newer version: wait until no import is running, back up the database, then `git pull --ff-only`,
+`pip install -r requirements.txt`, restart the web app and run `python3 run_pipeline.py` once. Your library,
+accounts and settings stay as they are, and the database upgrades itself when the web app starts. Step by step,
+including how to go back: [UPDATING.md](UPDATING.md).
 
 ### Settings
 
