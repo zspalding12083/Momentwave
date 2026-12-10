@@ -259,11 +259,13 @@ SPLIT_ORIGINAL_MARK = "split_remux_original"   # conversion_action on a trashed 
 
 
 def trash_original_only(conn, file_id: int, reason: str = "remux original") -> int | None:
-    """Sends a converted video's ORIGINAL to Trash while its .mp4 stays live. trash_file() can't do this: it trashes
+    """Sends a converted file's ORIGINAL (a video's .mov/.avi, or a photo's .heic) to Trash while the converted
+    copy (.mp4 / .jpg, conversion_output_path) stays live. trash_file() can't do this: it trashes
     both files of a row together. The original is split off into a row of its own (status 'trashed',
     pre_trash_path = where it was), so it shows in Trash, Restore brings it back as its own video, and Empty Trash
-    purges it like anything else. The live row becomes a plain .mp4 video (current_path == conversion_output_path,
-    like one that needed no conversion). Used by 07_convert_videos ("Originals after conversion" setting). Returns the new trashed row's id, or None if there's nothing to split.
+    purges it like anything else. The live row becomes a plain .mp4 video / .jpg photo (current_path ==
+    conversion_output_path, like one that needed no conversion). Used by 07_convert_videos ("Originals after
+    conversion" setting) and 05b_convert_heic. Returns the new trashed row's id, or None if there's nothing to split.
     The caller is responsible for checking the .mp4 is a good copy first."""
     import shutil
     from pipeline.common.fsops import sha256_of
@@ -282,16 +284,16 @@ def trash_original_only(conn, file_id: int, reason: str = "remux original") -> i
         original_path = f"{orig}#{i}"; i += 1
     mp4_sha = sha256_of(mp4)
     with conn:   # one transaction: committed before the file moves; a rerun of the maintenance script finishes it
-        conn.execute("UPDATE files SET current_path=?, ext='mp4', renamed_filename=?, size_bytes=?, sha256=?, "
+        conn.execute("UPDATE files SET current_path=?, ext=?, renamed_filename=?, size_bytes=?, sha256=?, "
                      "updated_at=datetime('now') WHERE id=?",
-                     (str(mp4), mp4.name, mp4.stat().st_size, mp4_sha, file_id))
+                     (str(mp4), mp4.suffix.lstrip(".").lower(), mp4.name, mp4.stat().st_size, mp4_sha, file_id))
         cur = conn.execute(
             "INSERT INTO files (media_type, original_path, current_path, original_folder_name, size_bytes, sha256, ext, "
             "status, capture_datetime, capture_date_source, mtime_raw, gps_lat, gps_lon, video_codec, audio_codec, "
             "container, duration_seconds, width, height, conversion_action, event_id, renamed_filename, "
             "pre_trash_path, family_root, error_message) "
-            "VALUES ('video',?,?,?,?,?,?,'trashed',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (original_path, str(dest), r["original_folder_name"], orig.stat().st_size, r["sha256"], r["ext"],
+            "VALUES (?,?,?,?,?,?,?,'trashed',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (r["media_type"], original_path, str(dest), r["original_folder_name"], orig.stat().st_size, r["sha256"], r["ext"],
              r["capture_datetime"], r["capture_date_source"], r["mtime_raw"], r["gps_lat"], r["gps_lon"],
              r["video_codec"], r["audio_codec"], r["container"], r["duration_seconds"], r["width"], r["height"],
              SPLIT_ORIGINAL_MARK, r["event_id"], orig.name, str(orig), r["family_root"],

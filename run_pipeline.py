@@ -3,7 +3,7 @@ after each stage.
 
 Dependency order (note stage *numbers* reflect the design doc's grouping, not
 execution order): scan -> remove .ini/.aae/.info/Thumbs.db -> metadata -> hash -> junk/sidecars -> cluster events
--> organize photos -> organize videos -> convert videos -> renumber ->
+-> organize photos -> HEIC to JPEG -> organize videos -> convert videos -> renumber ->
 dedup -> classify -> import embedded face tags -> detect faces -> cluster
 faces -> description-search index -> remove empty folders.
 
@@ -35,6 +35,9 @@ STAGES = [
     ("04_classify_junk", ["python3", "pipeline/stage04_classify_junk.py"]),
     ("08_cluster_events", ["python3", "pipeline/stage08_cluster_events.py"]),
     ("05_organize_photos", ["python3", "pipeline/stage05_organize_photos.py"]),
+    # Real HEIC photos -> JPEG (browsers and every later stage can't read HEIC);
+    # the .heic goes to Trash. Before renumber/dedup/faces so they all see the .jpg.
+    ("05b_convert_heic", ["python3", "pipeline/stage05b_convert_heic.py"]),
     ("06_organize_videos", ["python3", "pipeline/stage06_organize_videos.py"]),
     ("07_convert_videos", ["python3", "pipeline/stage07_convert_videos.py"]),
     ("11_renumber", ["python3", "pipeline/stage11_renumber.py"]),

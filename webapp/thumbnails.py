@@ -9,6 +9,12 @@ import config
 
 THUMB_SIZE = 480
 
+try:   # HEIC photos are converted to JPEG on import (stage 05b); this lets the trashed .heic originals show in Trash
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except ImportError:
+    pass
+
 
 def thumb_path(file_id: int) -> Path:
     return config.THUMBS_ROOT / f"{file_id}.jpg"

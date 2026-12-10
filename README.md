@@ -62,6 +62,9 @@ box on the home network.
   browser. A copy-only remux is used when the streams already fit, and HDR iPhone clips are tone-mapped
   so they don't come out grey and washed out. A new MP4 has to play end to end at the original's length
   before the original is touched.
+- **Converts iPhone HEIC photos to JPEG.** Most browsers can't show HEIC, so each real HEIC photo becomes
+  an upright JPEG (quality 95) with its dates, GPS, camera details and color profile, and the HEIC goes
+  to Trash. Files named `.heic` that are really JPEGs are left alone.
 - **Settings page.** Admins choose how newly imported files are handled: video quality (CRF, encoder
   speed, audio bitrate, HDR correction), what happens to originals after conversion (trash identical
   copies, keep all, or trash all), album sorting (time gap, GPS jump, when to use the folder name) and
@@ -223,7 +226,7 @@ photos.example.com {
 
 ```
 scan -> junk files -> metadata -> exact hashes -> junk report -> event albums -> organize photos
--> organize videos -> convert videos (MP4/H.264) -> renumber -> near-duplicates -> regroup exact
+-> HEIC to JPEG -> organize videos -> convert videos (MP4/H.264) -> renumber -> near-duplicates -> regroup exact
 -> content review (CLIP) -> import face tags -> detect faces -> group faces -> search index
 -> remove empty folders -> recount albums
 ```
